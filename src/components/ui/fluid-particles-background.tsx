@@ -141,7 +141,6 @@ export const FluidParticlesBackground = ({
     }));
 
     const animate = () => {
-      // Dark obsidian trail background
       ctx.fillStyle = "rgba(8, 8, 10, 0.12)";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
