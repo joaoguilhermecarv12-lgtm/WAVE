@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { EditorialHome } from "./EditorialHome";
-import { CatalogSearchResults, CatalogShowcase } from "./CatalogUI";
+import { CatalogShowcase } from "./CatalogUI";
 import { ArrowRight, ListMusic, Music2, Play, Radio, Search } from "lucide-react";
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
@@ -46,35 +46,7 @@ export function ExplorePage() {
     {library.tracks.length > 0 && <section><SectionTitle title="Adicionadas recentemente" /><TrackList tracks={library.tracks.slice(0, 12)} /></section>}
   </div>;
 }
-export function SearchPage() {
-  const { library, ready, loadError } = useLibrary();
-  const { albums, artists } = useCollections();
-  const [input, setInput] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
-  const [query, setQuery] = useState(() => (new URLSearchParams(window.location.search).get("q") || "").trim().toLocaleLowerCase());
-  useEffect(() => {
-    const sync = () => setInput(new URLSearchParams(window.location.search).get("q") || "");
-    window.addEventListener("popstate", sync);
-    return () => window.removeEventListener("popstate", sync);
-  }, []);
-  useEffect(() => { const timer = setTimeout(() => setQuery(input.trim().toLocaleLowerCase()), 350); return () => clearTimeout(timer); }, [input]);
-  const matches = (...text: string[]) => text.join(" ").toLocaleLowerCase().includes(query);
-  const tracks = library.tracks.filter(t => matches(t.title, t.artist, t.album));
-  const foundAlbums = albums.filter(t => matches(t.album, t.artist));
-  const foundArtists = artists.filter(t => matches(t.artist));
-  const playlists = library.playlists.filter(p => matches(p.name, p.description));
-  const count = tracks.length + foundAlbums.length + foundArtists.length + playlists.length;
-  return <div className="page-content"><div className="page-intro"><span className="eyebrow">Sua coleção</span><h1>Pesquisar</h1></div>
-    <label className="search-box"><Search size={21} /><input autoFocus value={input} onChange={e => setInput(e.target.value)} placeholder="Músicas, artistas, álbuns ou playlists" /></label>
-    {loadError ? <Empty title="Biblioteca indisponível" text={loadError} /> : !ready ? <p className="muted">Carregando biblioteca…</p> : input.trim() !== query && input.trim().toLocaleLowerCase() !== query ? <p className="muted">Pesquisando…</p> :
-      !query ? <Empty title="O que você quer ouvir?" text="Pesquise na sua biblioteca local." /> : !count ? <Empty title="Nenhum resultado" text="Tente outro nome ou importe músicas para a biblioteca." /> : <>
-        {tracks.length > 0 && <section><SectionTitle title="Músicas" /><TrackList tracks={tracks} /></section>}
-        {foundAlbums.length > 0 && <section><SectionTitle title="Álbuns" /><Albums tracks={foundAlbums} /></section>}
-        {foundArtists.length > 0 && <section><SectionTitle title="Artistas" /><Artists tracks={foundArtists} /></section>}
-        {playlists.length > 0 && <section><SectionTitle title="Playlists" /><Playlists ids={playlists.map(p => p.id)} /></section>}
-      </>}
-    <CatalogSearchResults query={input} />
-  </div>;
-}
+export { SearchExperience as SearchPage } from "./SearchExperience";
 export function LibraryPage({ initialTab = "Músicas" }: { initialTab?: string }) {
   const { library } = useLibrary();
   const { albums, artists, recent } = useCollections();

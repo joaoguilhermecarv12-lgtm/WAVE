@@ -17,6 +17,7 @@ import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
 import "./wave.css";
 import "./catalog.css";
+import "./search-experience.css";
 
 const main = [
   { path: "/app", label: "Início", icon: Home },
