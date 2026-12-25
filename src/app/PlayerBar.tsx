@@ -35,7 +35,7 @@ function Favorite() {
 export function PlayerBar() {
   const p = usePlayer(); const ui = useUI(); const { library } = useLibrary();
   return <>
-    <div className="player-bar">
+    <div className="player-bar liquid-glass">
       <div className="now-playing">
         {p.current ? <button className="now-open" onClick={() => p.setExpanded(true)} aria-label="Expandir player"><img src={p.current.cover} alt="" /><span><strong>{p.current.title}</strong><small>{p.current.artist}</small></span></button> :
           <button className="now-open" onClick={ui.importFiles}><span className="empty-cover"><ListMusic size={23} /></span><span><strong>Nada tocando</strong><small>Importar músicas</small></span></button>}

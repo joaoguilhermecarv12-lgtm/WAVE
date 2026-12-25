@@ -39,7 +39,7 @@ export function HomePage() {
     <div className="editorial-hero">
       <div className="hero-art" style={{ backgroundImage: `url(${art(6)})` }} />
       <div className="editorial-copy"><span className="eyebrow"><span className="live-dot" /> WAVE. EDITORIAL</span>
-        <h1>O som em todas<br />as suas formas.</h1>
+        <h1>O som em todas as suas formas.</h1>
         <p>Seu espaço para ouvir, descobrir e organizar música.</p>
         <div className="hero-buttons"><button className="wave-primary" onClick={() => go("/explore")}>Explorar Wave. <ArrowRight size={17} /></button>
           <button className="wave-secondary" onClick={ui.importFiles}><Music2 size={17} /> Importar músicas</button></div>
@@ -68,8 +68,13 @@ export function ExplorePage() {
 export function SearchPage() {
   const { library, ready, loadError } = useLibrary();
   const { albums, artists } = useCollections();
-  const [input, setInput] = useState("");
-  const [query, setQuery] = useState("");
+  const [input, setInput] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
+  const [query, setQuery] = useState(() => (new URLSearchParams(window.location.search).get("q") || "").trim().toLocaleLowerCase());
+  useEffect(() => {
+    const sync = () => setInput(new URLSearchParams(window.location.search).get("q") || "");
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
   useEffect(() => { const timer = setTimeout(() => setQuery(input.trim().toLocaleLowerCase()), 180); return () => clearTimeout(timer); }, [input]);
   const matches = (...text: string[]) => text.join(" ").toLocaleLowerCase().includes(query);
   const tracks = library.tracks.filter(t => matches(t.title, t.artist, t.album));

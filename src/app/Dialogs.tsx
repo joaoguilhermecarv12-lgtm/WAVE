@@ -11,7 +11,7 @@ export function Dialog({ title, onClose, children, wide = false }: { title: stri
     el?.showModal();
     return () => { if (el?.open) el.close(); };
   }, []);
-  return <dialog ref={ref} className={`wave-dialog ${wide ? "wide" : ""}`} onCancel={onClose}
+  return <dialog ref={ref} className={`wave-dialog liquid-glass ${wide ? "wide" : ""}`} onCancel={onClose}
     onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="dialog-inner"><div className="dialog-heading"><h2>{title}</h2><button className="round-icon" aria-label="Fechar" onClick={onClose}><X size={19} /></button></div>{children}</div>
   </dialog>;

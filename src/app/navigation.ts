@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 export function go(path: string) {
-  if (window.location.pathname !== path) {
+  if (window.location.pathname + window.location.search !== path) {
     window.history.pushState({}, "", path);
     window.dispatchEvent(new PopStateEvent("popstate"));
   }

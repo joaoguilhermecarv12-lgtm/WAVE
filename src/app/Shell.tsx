@@ -27,6 +27,43 @@ export function Shell() {
   const path = usePath();
   const [collapsed, setCollapsed] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [searchText, setSearchText] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
+  useEffect(() => {
+    let active: HTMLElement | null = null;
+    let frame = 0;
+    let x = 0, y = 0;
+    const update = () => {
+      frame = 0;
+      if (!active) return;
+      const rect = active.getBoundingClientRect();
+      active.style.setProperty("--mx", `${x - rect.left}px`);
+      active.style.setProperty("--my", `${y - rect.top}px`);
+    };
+    const move = (event: MouseEvent) => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const target = event.target instanceof Element ? event.target.closest<HTMLElement>(".wave-root .liquid-glass") : null;
+      if (target !== active) {
+        active?.style.removeProperty("--mx");
+        active?.style.removeProperty("--my");
+        active = target;
+      }
+      x = event.clientX; y = event.clientY;
+      if (active && !frame) frame = window.requestAnimationFrame(update);
+    };
+    const leave = () => {
+      active?.style.removeProperty("--mx");
+      active?.style.removeProperty("--my");
+      active = null;
+    };
+    document.addEventListener("mousemove", move, { passive: true });
+    document.documentElement.addEventListener("mouseleave", leave);
+    return () => {
+      document.removeEventListener("mousemove", move);
+      document.documentElement.removeEventListener("mouseleave", leave);
+      if (frame) window.cancelAnimationFrame(frame);
+      leave();
+    };
+  }, []);
   const scroll = useRef<HTMLElement>(null);
   useEffect(() => { scroll.current?.scrollTo(0, 0); setMenu(false); }, [path]);
   const item = [...primary, ...collection].find(x => x.path === path);
@@ -45,12 +82,12 @@ export function Shell() {
   }
   return <div className={`wave-app ${collapsed ? "sidebar-collapsed" : ""} ${menu ? "menu-open" : ""}`}>
     {menu && <button className="sidebar-scrim" aria-label="Fechar navegação" onClick={() => setMenu(false)} />}
-    <aside className="wave-sidebar">
+    <aside className="wave-sidebar liquid-glass">
       <div className="side-brand"><button className="wave-brand" onClick={() => go("/app")} aria-label="Wave. Início"><span className="wave-logo"><AudioLines size={24} /></span><strong>Wave.</strong></button>
         <button className="collapse-button" aria-label={collapsed ? "Expandir menu" : "Recolher menu"} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <ChevronRight size={18} /> : <PanelLeftClose size={18} />}</button>
         <button className="mobile-close" aria-label="Fechar menu" onClick={() => setMenu(false)}><X size={20} /></button>
       </div>
-      <nav aria-label="Navegação principal"><div className="nav-group">{links(primary)}</div><div className="nav-divider" />
+      <nav className="sidebar-scroll" aria-label="Navegação principal"><div className="nav-group">{links(primary)}</div><div className="nav-divider" />
         <span className="side-caption">Sua coleção</span><div className="nav-group">{links(collection)}</div></nav>
       <button className="side-profile" onClick={() => window.location.assign("/login")} title="Tela de login">
         <span className="profile-icon"><UserRound size={20} /></span><span><strong>Wave. local</strong><small>Abrir login</small></span><ChevronRight size={16} />
@@ -58,10 +95,19 @@ export function Shell() {
     </aside>
     <header className="wave-header">
       <div className="header-left"><button className="mobile-menu round-icon" aria-label="Abrir navegação" onClick={() => setMenu(true)}><Menu size={22} /></button>
-        <button className="back-button" aria-label="Voltar" onClick={() => window.history.back()}><ChevronLeft size={19} /></button>
+        <button className="back-button liquid-pill" aria-label="Voltar" onClick={() => window.history.back()}><ChevronLeft size={19} /></button>
         <span className="header-label">{label}</span></div>
-      <div className="header-right"><button className="header-search" onClick={() => go("/search")}><Search size={17} /><span>Pesquisar na biblioteca</span></button>
-        <span className="header-status"><i /> Biblioteca local</span></div>
+      <div className="header-right">
+        <form className="header-search liquid-pill" role="search" onSubmit={event => {
+          event.preventDefault();
+          const q = searchText.trim();
+          go(q ? `/search?q=${encodeURIComponent(q)}` : "/search");
+        }}>
+          <button type="submit" aria-label="Pesquisar"><Search size={16} /></button>
+          <input aria-label="Pesquisar na biblioteca" placeholder="Pesquisar na biblioteca" value={searchText} onChange={event => setSearchText(event.target.value)} />
+        </form>
+        <span className="header-status liquid-pill"><i /> Biblioteca local</span>
+      </div>
     </header>
     <main className="wave-main" ref={scroll} key="main">
       <div className="page-enter" key={path}>{pages[path] || <DetailPage path={path} />}</div>
