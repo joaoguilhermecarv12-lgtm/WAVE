@@ -12,9 +12,10 @@ const SignIn1 = ({ title = "Wave.", onSuccess }: SignIn1Props) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
 
-  const validateEmail = (email: string) => {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const validateEmail = (value: string) => {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   };
 
   const completeAuth = (mode: "email" | "google" | "guest", userEmail?: string) => {
@@ -39,14 +40,17 @@ const SignIn1 = ({ title = "Wave.", onSuccess }: SignIn1Props) => {
 
   const handleSignIn = () => {
     if (!email || !password) {
-      setError("Please enter both email and password.");
+      setInfo("");
+      setError("Preencha seu e-mail e senha.");
       return;
     }
     if (!validateEmail(email)) {
-      setError("Please enter a valid email address.");
+      setInfo("");
+      setError("Digite um e-mail válido.");
       return;
     }
     setError("");
+    setInfo("");
     completeAuth("email", email.trim());
   };
 
@@ -99,18 +103,35 @@ const SignIn1 = ({ title = "Wave.", onSuccess }: SignIn1Props) => {
             className="w-full px-5 py-3 rounded-xl bg-white/10 text-white placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
             onChange={(e) => setPassword(e.target.value)}
           />
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setInfo("Recuperação de senha pronta para ligar ao Supabase.");
+              }}
+              className="text-xs text-gray-400 hover:text-white transition"
+            >
+              Esqueci minha senha
+            </button>
+          </div>
+
           {error && (
-            <div className="text-sm text-red-400 text-left">{error}</div>
+            <div className="text-xs text-red-400 text-left">{error}</div>
+          )}
+          {info && (
+            <div className="text-xs text-emerald-300 text-left">{info}</div>
           )}
         </div>
 
         <hr className="opacity-10" />
 
-        <div>
+        <div className="flex flex-col gap-2.5">
           <button
             type="button"
             onClick={handleSignIn}
-            className="w-full bg-white/10 text-white font-medium px-5 py-3 rounded-full shadow hover:bg-white/20 transition mb-3 text-sm"
+            className="w-full bg-white/10 text-white font-medium px-5 py-3 rounded-full shadow hover:bg-white/20 transition text-sm"
           >
             Sign in
           </button>
@@ -119,7 +140,7 @@ const SignIn1 = ({ title = "Wave.", onSuccess }: SignIn1Props) => {
           <button
             type="button"
             onClick={() => completeAuth("google")}
-            className="w-full flex items-center justify-center gap-2 bg-gradient-to-b from-[#232526] to-[#2d2e30] rounded-full px-5 py-3 font-medium text-white shadow hover:brightness-110 transition mb-2 text-sm"
+            className="w-full flex items-center justify-center gap-2 bg-gradient-to-b from-[#232526] to-[#2d2e30] rounded-full px-5 py-3 font-medium text-white shadow hover:brightness-110 transition text-sm"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -142,15 +163,27 @@ const SignIn1 = ({ title = "Wave.", onSuccess }: SignIn1Props) => {
             Continue with Google
           </button>
 
-          <div className="w-full text-center mt-2">
+          {/* Guest Button */}
+          <button
+            type="button"
+            onClick={() => completeAuth("guest")}
+            className="w-full text-center text-xs text-white/60 hover:text-white transition py-1.5"
+          >
+            Entrar sem login (temporário)
+          </button>
+
+          <div className="w-full text-center mt-1">
             <span className="text-xs text-gray-400">
-              Don&apos;t have an account?{" "}
+              Não tem uma conta?{" "}
               <button
                 type="button"
-                onClick={() => completeAuth("guest")}
+                onClick={() => {
+                  setError("");
+                  setInfo("Cadastro por e-mail pronto para ligar ao Supabase.");
+                }}
                 className="underline text-white/80 hover:text-white"
               >
-                Sign up, it&apos;s free!
+                Criar conta
               </button>
             </span>
           </div>
