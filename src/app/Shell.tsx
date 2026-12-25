@@ -9,12 +9,14 @@ import { PlayerBar, QueueDialog } from "./PlayerBar";
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
 import { useUI } from "./UIProvider";
+import { CatalogDetailPage, CatalogSearchBox } from "./CatalogUI";
 import { detailPath, go, usePath } from "./navigation";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
 import "./wave.css";
+import "./catalog.css";
 
 const main = [
   { path: "/app", label: "Início", icon: Home },
@@ -111,13 +113,14 @@ export function Shell() {
       <div><span className="header-kicker">{path === "/app" ? `${greeting()} · Curadoria AURA` : "AURA · Sua música"}</span>
         <h1>{title}</h1></div>
       <div className="header-actions">
+        <CatalogSearchBox />
         <button className="aura-pill" onClick={() => player.setExpanded(true)}><Expand size={15} /> <span>Player imersivo</span></button>
         <button className="aura-pill" onClick={() => setQueueOpen(true)}><ListVideo size={16} /> <span>Fila</span></button>
       </div>
       <span className="mobile-brand"><span className="aura-mark">A</span></span>
     </header>
     <main className="wave-main" ref={scroll}>
-      <div className="page-enter" key={path}>{pages[path] || <DetailPage path={path} />}</div>
+      <div className="page-enter" key={path}>{pages[path] || (path.startsWith("/catalog/") ? <CatalogDetailPage path={path} /> : <DetailPage path={path} />)}</div>
     </main>
     <PlayerBar />
     {queueOpen && <QueueDialog close={() => setQueueOpen(false)} />}

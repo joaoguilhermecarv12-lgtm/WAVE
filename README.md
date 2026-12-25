@@ -25,12 +25,21 @@ Em **Músicas**, abra o menu de ações de uma faixa para editar título, artist
 
 As imagens editoriais em `public/artwork` e `public/aura-editorial` vêm do export Stitch fornecido. Elas não representam arquivos de áudio disponíveis para reprodução. A biblioteca começa vazia.
 
-## Integração de catálogo
+## Catálogo Deezer e letras LRCLIB
 
-`src/app/storage.ts` define `CatalogSource`, com `listTracks()` e `getAudio(id)`. Implemente essa interface para uma fonte autorizada e passe uma instância estável à propriedade `catalog` de `WaveApp`. O adaptador deve devolver metadados e um Blob de áudio. Os arquivos importados localmente continuam funcionando. Nenhum serviço externo de streaming está configurado.
+A página inicial e a pesquisa consultam o catálogo público do Deezer por `/api/deezer`. O painel de letras consulta `/api/lyrics` em segundo plano para a faixa local atual. Letras sincronizadas acompanham a posição da reprodução quando disponíveis.
+
+As rotas funcionam no servidor de desenvolvimento e no preview do Vite. Na Vercel, os arquivos de `api/` são executados como funções. As respostas bem-sucedidas usam cache de uma hora. Nenhuma chave é necessária.
+
+O catálogo externo oferece detalhes e links para o Deezer. A reprodução de prévias externas não está integrada. Os arquivos importados continuam sendo reproduzidos localmente pelo player existente.
+
+```bash
+npm test
+npm run build
+```
 
 ## Estado atual do login e dos dados
 
 O login fornecido contém navegação local de demonstração. Não há backend de autenticação, cadastro ou recuperação conectado no projeto recebido. Os dados da biblioteca são locais ao navegador e compartilhados nesse perfil de navegador. Não há sincronização entre dispositivos nem isolamento entre contas. Para disponibilizar contas reais, será necessário integrar um provedor de identidade e uma persistência por usuário em um serviço apropriado.
 
-O arquivo `vercel.json` mantém a regra de navegação SPA para as rotas da aplicação.
+O arquivo `vercel.json` prioriza as funções e arquivos existentes antes da regra de navegação SPA.

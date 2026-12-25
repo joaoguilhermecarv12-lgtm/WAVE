@@ -1,9 +1,11 @@
-import { ChevronDown, ChevronUp, Heart, ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, ChevronUp, Heart, ListMusic, MicVocal, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from "lucide-react";
 import { Dialog } from "./Dialogs";
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
 import { useUI } from "./UIProvider";
 import { time } from "./types";
+import { LyricsPanel, useTrackLyrics } from "./PlayerLyrics";
 
 function PlaybackControls() {
   const p = usePlayer();
@@ -47,6 +49,8 @@ export function QueueDialog({ close }: { close: () => void }) {
 }
 export function PlayerBar() {
   const p = usePlayer(); const ui = useUI();
+  const lyrics = useTrackLyrics(p.current);
+  const [showLyrics, setShowLyrics] = useState(false);
   return <>
     <div className="player-bar liquid-glass">
       <div className="now-playing">
@@ -65,6 +69,8 @@ export function PlayerBar() {
           <Progress /><PlaybackControls /><div className="expanded-extras"><Volume /><Favorite /></div>
           <h3><ListMusic size={18} /> Fila de reprodução</h3>
           <QueueList />
+          <button className="aura-pill lyrics-toggle" aria-expanded={showLyrics} onClick={() => setShowLyrics(!showLyrics)}><MicVocal size={15} /> Letras</button>
+          {showLyrics && <section className="lyrics-panel"><LyricsPanel lyrics={lyrics} position={p.position} /></section>}
         </div>
       </div></>}
       {!p.current && <><p className="muted">Selecione uma música para abrir o player.</p>

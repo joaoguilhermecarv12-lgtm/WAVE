@@ -6,6 +6,7 @@ import { useUI } from "./UIProvider";
 import { Empty, MediaCard, SectionTitle } from "./Media";
 import { albumKey, genres, type Track } from "./types";
 import { detailPath, go } from "./navigation";
+import { CatalogShowcase } from "./CatalogUI";
 
 const editorial = (n: number) => `/aura-editorial/image_${n}.png`;
 const genreImages: Record<string, number> = { "Eletrônica": 1, "Hip-hop": 3, "Pagode": 4, "Lo-Fi": 5, "Rock": 6, "Acústico": 4 };
@@ -63,6 +64,7 @@ export function EditorialHome() {
         <img src={t.cover} alt="" /><span><strong>{t.title}</strong><small>{t.artist}</small></span><Play className="continue-play" size={16} />
       </button>)}</div> : <div className="inline-empty">Suas últimas reproduções aparecerão aqui.</div>}
     </section>
+    <CatalogShowcase />
     <section><SectionTitle title="Feito para você" action={<button className="section-link" onClick={() => go("/explore")}>Explorar tudo <ArrowRight size={14} /></button>} />
       {albums.length ? <div className="media-grid editorial-cards">{albums.map(t => <MediaCard key={albumKey(t)} cover={t.cover} title={t.album} subtitle={t.artist}
         onOpen={() => go(detailPath("album", albumKey(t)))} />)}</div> :

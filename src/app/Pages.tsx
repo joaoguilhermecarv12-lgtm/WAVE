@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { EditorialHome } from "./EditorialHome";
+import { CatalogSearchResults, CatalogShowcase } from "./CatalogUI";
 import { ArrowRight, ListMusic, Music2, Play, Radio, Search } from "lucide-react";
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
@@ -37,6 +38,7 @@ export function ExplorePage() {
   const { library } = useLibrary();
   const { albums, artists } = useCollections();
   return <div className="page-content"><div className="page-intro"><span className="eyebrow">Descoberta</span><h1>Explorar</h1><p>Encontre gêneros e navegue pela sua coleção.</p></div>
+    <CatalogShowcase />
     <section><SectionTitle title="Gêneros musicais" /><Genres /></section>
     {library.playlists.length > 0 && <section><SectionTitle title="Playlists" /><Playlists /></section>}
     {albums.length > 0 && <section><SectionTitle title="Álbuns" /><Albums tracks={albums} /></section>}
@@ -54,7 +56,7 @@ export function SearchPage() {
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
-  useEffect(() => { const timer = setTimeout(() => setQuery(input.trim().toLocaleLowerCase()), 180); return () => clearTimeout(timer); }, [input]);
+  useEffect(() => { const timer = setTimeout(() => setQuery(input.trim().toLocaleLowerCase()), 350); return () => clearTimeout(timer); }, [input]);
   const matches = (...text: string[]) => text.join(" ").toLocaleLowerCase().includes(query);
   const tracks = library.tracks.filter(t => matches(t.title, t.artist, t.album));
   const foundAlbums = albums.filter(t => matches(t.album, t.artist));
@@ -70,6 +72,7 @@ export function SearchPage() {
         {foundArtists.length > 0 && <section><SectionTitle title="Artistas" /><Artists tracks={foundArtists} /></section>}
         {playlists.length > 0 && <section><SectionTitle title="Playlists" /><Playlists ids={playlists.map(p => p.id)} /></section>}
       </>}
+    <CatalogSearchResults query={input} />
   </div>;
 }
 export function LibraryPage({ initialTab = "Músicas" }: { initialTab?: string }) {
