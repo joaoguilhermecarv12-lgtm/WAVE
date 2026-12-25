@@ -113,8 +113,9 @@ export function Shell() {
     <header className={`aura-header ${path === "/app" ? "home-header" : ""}`}>
       <div><span className="header-kicker">{path === "/app" ? `${greeting()} · Curadoria Wave.` : "Wave. · Sua música"}</span>
         <h1>{title}</h1></div>
+      {path === "/app" && <CatalogSearchBox />}
       <div className="header-actions">
-        {path !== "/search" && <CatalogSearchBox />}
+        {path !== "/search" && path !== "/app" && <CatalogSearchBox />}
         <button className="aura-pill" onClick={() => player.setExpanded(true)}><Expand size={15} /> <span>Player imersivo</span></button>
         <button className="aura-pill" onClick={() => setQueueOpen(true)}><ListVideo size={16} /> <span>Fila</span></button>
       </div>

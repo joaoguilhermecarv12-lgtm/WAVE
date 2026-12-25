@@ -51,3 +51,26 @@
 
 .wave-root .catalog-search input:focus-visible { outline: none; }
 .wave-root .catalog-search:focus-within { box-shadow: 0 0 0 1px #ffffff4d; }
+
+@media (min-width: 761px) {
+  .wave-root .home-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(135px, 420px) minmax(0, 1fr);
+    align-items: center;
+  }
+  .wave-root .home-header .catalog-search { width: 100%; height: 38px; }
+  .wave-root .home-header .header-actions { justify-content: flex-end; }
+  .wave-root .home-header .catalog-search {
+    background: linear-gradient(145deg, #ffffff18, #ffffff08 55%, #ffffff10);
+    -webkit-backdrop-filter: blur(28px) saturate(175%);
+    backdrop-filter: blur(28px) saturate(175%);
+    box-shadow: inset 0 1px 0 #ffffff28;
+  }
+  .wave-root .home-header .catalog-search:focus-within {
+    box-shadow: inset 0 1px 0 #ffffff28, 0 0 0 1px #ffffff40;
+  }
+  .wave-root .home-header .search-suggestions { right: auto; left: 0; width: 100%; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .wave-root .home-header .header-actions .aura-pill span { display: none; }
+}
