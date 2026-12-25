@@ -5,6 +5,7 @@ import { SurpriseButton } from "./SurpriseButton";
 import { CatalogSearchResults } from "./CatalogUI";
 import { MediaCard, SectionTitle, TrackList } from "./Media";
 import { albumKey } from "./types";
+import { searchScore } from "./searchMatching";
 import { detailPath, go } from "./navigation";
 
 export function SearchExperience() {
@@ -21,12 +22,11 @@ export function SearchExperience() {
   }
   const query = input.trim();
   const results = useMemo(() => {
-    const q = query.toLocaleLowerCase();
-    const matches = (...values: string[]) => values.join(" ").toLocaleLowerCase().includes(q);
+    const matches = (...values: string[]) => Number.isFinite(searchScore(query, ...values));
     const albums = [...new Map(library.tracks.map(t => [albumKey(t), t])).values()];
     const artists = [...new Map(library.tracks.map(t => [t.artist, t])).values()];
     return {
-      tracks: library.tracks.filter(t => matches(t.title, t.artist, t.album)),
+      tracks: library.tracks.filter(t => matches(t.title, t.artist, t.album)).sort((a, b) => searchScore(query, a.title, a.artist, a.album) - searchScore(query, b.title, b.artist, b.album)),
       albums: albums.filter(t => matches(t.album, t.artist)),
       artists: artists.filter(t => matches(t.artist)),
       playlists: library.playlists.filter(p => matches(p.name, p.description)),

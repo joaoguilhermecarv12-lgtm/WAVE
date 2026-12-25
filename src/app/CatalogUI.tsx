@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Disc3, Music2, Search, UserRound } from "lucide-react";
+import { ArrowUpRight, Disc3, Music2, UserRound } from "lucide-react";
 import {
   getDetail, useCatalogSearch, useChart, type CatalogAlbum, type CatalogArtist, type CatalogKind, type CatalogTrack,
 } from "../services/musicApi";
@@ -50,34 +50,7 @@ export function CatalogSearchResults({ query }: { query: string }) {
     {data.artists.length > 0 && <section><SectionTitle title="Artistas · Deezer" /><ArtistCards artists={data.artists} /></section>}
   </>;
 }
-export function CatalogSearchBox() {
-  const [value, setValue] = useState("");
-  const [focused, setFocused] = useState(false);
-  const { data, state } = useCatalogSearch(focused ? value : "");
-  function submit() {
-    const q = value.trim();
-    go(q ? `/search?q=${encodeURIComponent(q)}` : "/search"); setFocused(false);
-  }
-  const suggestions = [
-    ...data.tracks.slice(0, 3).map(t => ({ kind: "track" as const, id: t.id, label: t.title })),
-    ...data.albums.slice(0, 2).map(t => ({ kind: "album" as const, id: t.id, label: t.title })),
-    ...data.artists.slice(0, 2).map(t => ({ kind: "artist" as const, id: t.id, label: t.name })),
-  ];
-  return <form className="catalog-search" role="search" onSubmit={e => { e.preventDefault(); submit(); }}
-    onKeyDown={e => { if (e.key === "Escape") { setValue(""); setFocused(false); e.currentTarget.querySelector("input")?.blur(); } }}
-    onFocus={() => setFocused(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
-    <Search size={15} /><input aria-label="Pesquisar músicas" placeholder="Pesquisar" value={value} onChange={e => setValue(e.target.value)} />
-    {focused && value.trim().length >= 2 && <div className="search-suggestions">
-      {state === "loading" && <span>Pesquisando…</span>}
-      {state === "error" && <span>Catálogo indisponível</span>}
-      {state === "ready" && !suggestions.length && <span>Sem resultados</span>}
-      {suggestions.map(s => <button type="button" key={`${s.kind}-${s.id}`} onClick={() => {
-        go(catalogPath(s.kind, s.id)); setFocused(false);
-      }}><small>{s.kind === "track" ? "Música" : s.kind === "album" ? "Álbum" : "Artista"}</small>{s.label}</button>)}
-      <button type="submit">Ver todos os resultados</button>
-    </div>}
-  </form>;
-}
+export { WaveSearchBox as CatalogSearchBox } from "./WaveSearchBox";
 export function CatalogDetailPage({ path }: { path: string }) {
   const [, , rawKind, rawId] = path.split("/");
   const kind = rawKind as CatalogKind;
