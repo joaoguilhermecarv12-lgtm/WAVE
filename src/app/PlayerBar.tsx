@@ -32,8 +32,21 @@ function Favorite() {
     ...old, favorites: on ? old.favorites.filter(id => id !== current.id) : [...old.favorites, current.id],
   }))}><Heart size={19} fill={on ? "currentColor" : "none"} /></button>;
 }
+function QueueList() {
+  const p = usePlayer(); const { library } = useLibrary();
+  return p.queue.length ? <div className="queue-list">{p.queue.map((id, i) => {
+    const t = library.tracks.find(x => x.id === id);
+    return t && <div key={`${id}-${i}`} className={id === p.current?.id ? "queue-current" : ""}>
+      <button onClick={() => p.play(id, p.queue)}>{t.title}<small>{t.artist}</small></button>
+      <button aria-label="Remover da fila" onClick={() => p.removeQueue(i)}><X size={16} /></button>
+    </div>;
+  })}</div> : <p className="muted">A fila está vazia. Adicione músicas pelo menu de ações de uma faixa.</p>;
+}
+export function QueueDialog({ close }: { close: () => void }) {
+  return <Dialog title="Fila de reprodução" onClose={close}><QueueList /></Dialog>;
+}
 export function PlayerBar() {
-  const p = usePlayer(); const ui = useUI(); const { library } = useLibrary();
+  const p = usePlayer(); const ui = useUI();
   return <>
     <div className="player-bar liquid-glass">
       <div className="now-playing">
@@ -44,21 +57,18 @@ export function PlayerBar() {
       <div className="player-center"><PlaybackControls /><Progress /></div>
       <div className="player-right"><Volume /><button className="round-icon expand-button" disabled={!p.current} aria-label="Expandir player" onClick={() => p.setExpanded(true)}><ChevronUp size={20} /></button></div>
     </div>
-    {p.expanded && p.current && <Dialog title="Em reprodução" wide onClose={() => p.setExpanded(false)}>
+    {p.expanded && <Dialog title="Player imersivo" wide onClose={() => p.setExpanded(false)}>
+      {p.current && <><div className="expanded-ambient" aria-hidden="true" style={{ backgroundImage: `url(${p.current.cover})` }} />
       <div className="expanded-player">
         <img className="expanded-cover" src={p.current.cover} alt="Capa do álbum" />
         <div className="expanded-info"><span className="eyebrow">{p.current.album}</span><h2>{p.current.title}</h2><p>{p.current.artist}</p>
           <Progress /><PlaybackControls /><div className="expanded-extras"><Volume /><Favorite /></div>
           <h3><ListMusic size={18} /> Fila de reprodução</h3>
-          <div className="queue-list">{p.queue.map((id, i) => {
-            const t = library.tracks.find(x => x.id === id);
-            return t && <div key={`${id}-${i}`} className={id === p.current?.id ? "queue-current" : ""}>
-              <button onClick={() => p.play(id, p.queue)}>{t.title}<small>{t.artist}</small></button>
-              <button aria-label="Remover da fila" onClick={() => p.removeQueue(i)}><X size={16} /></button>
-            </div>;
-          })}</div>
+          <QueueList />
         </div>
-      </div>
+      </div></>}
+      {!p.current && <><p className="muted">Selecione uma música para abrir o player.</p>
+        <button className="wave-primary" onClick={() => { p.setExpanded(false); ui.importFiles(); }}>Importar músicas</button><QueueList /></>}
       <button className="wave-secondary" onClick={() => p.setExpanded(false)}><ChevronDown size={16} /> Recolher</button>
     </Dialog>}
   </>;

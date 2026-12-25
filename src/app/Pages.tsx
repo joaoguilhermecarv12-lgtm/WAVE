@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { EditorialHome } from "./EditorialHome";
 import { ArrowRight, ListMusic, Music2, Play, Radio, Search } from "lucide-react";
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
@@ -31,29 +32,7 @@ function Playlists({ ids }: { ids?: string[] }) {
 function Genres() {
   return <div className="media-grid genre-grid">{genres.map((g, i) => <MediaCard key={g} cover={art(i + 1)} title={g} subtitle="Explorar gênero" onOpen={() => go(detailPath("genre", g))} />)}</div>;
 }
-export function HomePage() {
-  const { library } = useLibrary();
-  const { albums, artists, recent } = useCollections();
-  const ui = useUI();
-  return <div className="page-content home-page">
-    <div className="editorial-hero">
-      <div className="hero-art" style={{ backgroundImage: `url(${art(6)})` }} />
-      <div className="editorial-copy"><span className="eyebrow"><span className="live-dot" /> WAVE. EDITORIAL</span>
-        <h1>O som em todas as suas formas.</h1>
-        <p>Seu espaço para ouvir, descobrir e organizar música.</p>
-        <div className="hero-buttons"><button className="wave-primary" onClick={() => go("/explore")}>Explorar Wave. <ArrowRight size={17} /></button>
-          <button className="wave-secondary" onClick={ui.importFiles}><Music2 size={17} /> Importar músicas</button></div>
-      </div>
-    </div>
-    {recent.length > 0 && <section><SectionTitle eyebrow="Sua atividade" title="Tocadas recentemente" action={<button className="section-link" onClick={() => go("/recent")}>Ver tudo <ArrowRight size={15} /></button>} /><TrackList tracks={recent.slice(0, 4)} /></section>}
-    <section><SectionTitle eyebrow="Curadoria visual" title="Explore por gênero" action={<button className="section-link" onClick={() => go("/explore")}>Explorar <ArrowRight size={15} /></button>} /><Genres /></section>
-    {albums.length > 0 ? <>
-      <section><SectionTitle title="Álbuns na sua biblioteca" /><Albums tracks={albums.slice(0, 6)} /></section>
-      <section><SectionTitle title="Artistas em destaque" /><Artists tracks={artists.slice(0, 6)} /></section>
-    </> : <section><SectionTitle title="Sua biblioteca" /><Empty title="Sua coleção começa aqui" text="Importe arquivos de áudio que você tem autorização para ouvir. Eles ficam neste navegador." action="Importar músicas" onAction={ui.importFiles} /></section>}
-    {library.playlists.length > 0 && <section><SectionTitle title="Suas playlists" /><Playlists /></section>}
-  </div>;
-}
+export function HomePage() { return <EditorialHome />; }
 export function ExplorePage() {
   const { library } = useLibrary();
   const { albums, artists } = useCollections();
@@ -93,11 +72,11 @@ export function SearchPage() {
       </>}
   </div>;
 }
-export function LibraryPage() {
+export function LibraryPage({ initialTab = "Músicas" }: { initialTab?: string }) {
   const { library } = useLibrary();
   const { albums, artists, recent } = useCollections();
   const ui = useUI();
-  const [tab, setTab] = useState("Músicas");
+  const [tab, setTab] = useState(initialTab);
   const tabs = ["Músicas", "Favoritas", "Álbuns", "Artistas", "Playlists", "Histórico"];
   const selected = tab === "Favoritas" ? library.tracks.filter(t => library.favorites.includes(t.id)) : tab === "Histórico" ? recent : library.tracks;
   return <div className="page-content"><div className="page-intro"><span className="eyebrow">Coleção pessoal</span><h1>Biblioteca</h1><p>Suas músicas e suas seleções em um só lugar.</p></div>
@@ -124,7 +103,7 @@ export function RadioPage() {
     if (ids.length) player.play(ids[0], ids);
   }
   return <div className="page-content"><div className="detail-banner" style={{ backgroundImage: `linear-gradient(90deg,#101014 15%,#10101444),url(${art(2)})` }}>
-    <Radio size={30} /><span className="eyebrow">Wave. Radio</span><h1>Rádio da biblioteca</h1><p>Uma sequência aleatória das músicas que você importou.</p>
+    <Radio size={30} /><span className="eyebrow">AURA Rádio</span><h1>Rádio da biblioteca</h1><p>Uma sequência aleatória das músicas que você importou.</p>
     <button className="wave-primary" onClick={library.tracks.length ? start : ui.importFiles}><Play size={17} /> {library.tracks.length ? "Iniciar rádio" : "Importar músicas"}</button>
   </div></div>;
 }

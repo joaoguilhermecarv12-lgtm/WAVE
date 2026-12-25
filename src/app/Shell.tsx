@@ -1,117 +1,130 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
-  AudioLines, ChevronLeft, ChevronRight, Clock3, Compass, Disc3, Home, LibraryBig,
-  ListMusic, Menu, Mic2, Music2, PanelLeftClose, Radio, Search, UserRound, X,
+  AudioLines, Clock3, Compass, Disc3, Expand, Heart, Home, LibraryBig, ListMusic,
+  ListVideo, Mic2, Music2, Plus, Radio, Search,
 } from "lucide-react";
 import { AlbumsPage, ArtistsPage, ExplorePage, HomePage, LibraryPage, PlaylistsPage, RadioPage, RecentPage, SearchPage, TracksPage } from "./Pages";
 import { DetailPage } from "./DetailPage";
-import { PlayerBar } from "./PlayerBar";
-import { go, usePath } from "./navigation";
+import { PlayerBar, QueueDialog } from "./PlayerBar";
+import { useLibrary } from "./LibraryProvider";
+import { usePlayer } from "./PlayerProvider";
+import { useUI } from "./UIProvider";
+import { detailPath, go, usePath } from "./navigation";
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-500.css";
+import "@fontsource/inter/latin-600.css";
+import "@fontsource/inter/latin-700.css";
 import "./wave.css";
 
-const primary = [
+const main = [
   { path: "/app", label: "Início", icon: Home },
   { path: "/explore", label: "Explorar", icon: Compass },
-  { path: "/radio", label: "Rádio", icon: Radio },
-  { path: "/search", label: "Pesquisa", icon: Search },
+  { path: "/search", label: "Pesquisar", icon: Search },
+  { path: "/library", label: "Biblioteca", icon: LibraryBig },
 ];
 const collection = [
-  { path: "/library", label: "Biblioteca", icon: LibraryBig },
-  { path: "/recent", label: "Tocadas recentemente", icon: Clock3 },
+  { path: "/favorites", label: "Favoritos", icon: Heart },
+  { path: "/recent", label: "Histórico", icon: Clock3 },
   { path: "/artists", label: "Artistas", icon: Mic2 },
-  { path: "/albums", label: "Álbuns", icon: Disc3 },
-  { path: "/tracks", label: "Músicas", icon: Music2 },
-  { path: "/playlists", label: "Playlists", icon: ListMusic },
+  { path: "/saved-albums", label: "Álbuns salvos", icon: Disc3 },
 ];
+function activeTab(path: string) {
+  if (path === "/app") return 0;
+  if (path === "/explore" || path === "/radio" || path.startsWith("/genre/")) return 1;
+  if (path === "/search") return 2;
+  return 3;
+}
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
+}
 export function Shell() {
   const path = usePath();
-  const [collapsed, setCollapsed] = useState(false);
-  const [menu, setMenu] = useState(false);
-  const [searchText, setSearchText] = useState(() => new URLSearchParams(window.location.search).get("q") || "");
+  const [queueOpen, setQueueOpen] = useState(false);
+  const { library } = useLibrary();
+  const player = usePlayer();
+  const ui = useUI();
+  const scroll = useRef<HTMLElement>(null);
+  const tab = activeTab(path);
+  useEffect(() => { scroll.current?.scrollTo(0, 0); }, [path]);
   useEffect(() => {
     let active: HTMLElement | null = null;
-    let frame = 0;
-    let x = 0, y = 0;
+    let frame = 0, x = 0, y = 0;
+    const clear = () => { active?.style.removeProperty("--mx"); active?.style.removeProperty("--my"); active = null; };
     const update = () => {
       frame = 0;
       if (!active) return;
-      const rect = active.getBoundingClientRect();
-      active.style.setProperty("--mx", `${x - rect.left}px`);
-      active.style.setProperty("--my", `${y - rect.top}px`);
+      const r = active.getBoundingClientRect();
+      active.style.setProperty("--mx", `${x - r.left}px`);
+      active.style.setProperty("--my", `${y - r.top}px`);
     };
-    const move = (event: MouseEvent) => {
+    const move = (e: MouseEvent) => {
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      const target = event.target instanceof Element ? event.target.closest<HTMLElement>(".wave-root .liquid-glass") : null;
-      if (target !== active) {
-        active?.style.removeProperty("--mx");
-        active?.style.removeProperty("--my");
-        active = target;
-      }
-      x = event.clientX; y = event.clientY;
-      if (active && !frame) frame = window.requestAnimationFrame(update);
-    };
-    const leave = () => {
-      active?.style.removeProperty("--mx");
-      active?.style.removeProperty("--my");
-      active = null;
+      const next = e.target instanceof Element ? e.target.closest<HTMLElement>(".wave-root .liquid-glass") : null;
+      if (next !== active) { clear(); active = next; }
+      x = e.clientX; y = e.clientY;
+      if (active && !frame) frame = requestAnimationFrame(update);
     };
     document.addEventListener("mousemove", move, { passive: true });
-    document.documentElement.addEventListener("mouseleave", leave);
+    document.documentElement.addEventListener("mouseleave", clear);
     return () => {
       document.removeEventListener("mousemove", move);
-      document.documentElement.removeEventListener("mouseleave", leave);
-      if (frame) window.cancelAnimationFrame(frame);
-      leave();
+      document.documentElement.removeEventListener("mouseleave", clear);
+      if (frame) cancelAnimationFrame(frame);
+      clear();
     };
   }, []);
-  const scroll = useRef<HTMLElement>(null);
-  useEffect(() => { scroll.current?.scrollTo(0, 0); setMenu(false); }, [path]);
-  const item = [...primary, ...collection].find(x => x.path === path);
-  const label = item?.label || "Coleção";
   const pages: Record<string, JSX.Element> = {
-    "/app": <HomePage />, "/explore": <ExplorePage />, "/radio": <RadioPage />, "/search": <SearchPage />,
-    "/library": <LibraryPage />, "/recent": <RecentPage />, "/artists": <ArtistsPage />,
-    "/albums": <AlbumsPage />, "/tracks": <TracksPage />, "/playlists": <PlaylistsPage />,
+    "/app": <HomePage />, "/explore": <ExplorePage />, "/radio": <RadioPage />,
+    "/search": <SearchPage />, "/library": <LibraryPage />, "/favorites": <LibraryPage initialTab="Favoritas" />,
+    "/saved-albums": <LibraryPage initialTab="Álbuns" />, "/recent": <RecentPage />,
+    "/artists": <ArtistsPage />, "/albums": <AlbumsPage />, "/tracks": <TracksPage />, "/playlists": <PlaylistsPage />,
   };
-  function links(items: typeof primary) {
-    return items.map(({ path: target, label: text, icon: Icon }) => <button key={target}
-      className={`nav-item ${path === target ? "active" : ""}`} title={collapsed ? text : undefined}
-      aria-current={path === target ? "page" : undefined} onClick={() => { go(target); setMenu(false); }}>
-      <Icon size={20} strokeWidth={1.8} /><span>{text}</span>
-    </button>);
+  function links(items: typeof main) {
+    return items.map(({ path: target, label, icon: Icon }) => <button key={target}
+      className={`nav-item ${path === target ? "active" : ""}`} aria-current={path === target ? "page" : undefined}
+      onClick={() => go(target)}><Icon size={17} /><span>{label}</span></button>);
   }
-  return <div className={`wave-app ${collapsed ? "sidebar-collapsed" : ""} ${menu ? "menu-open" : ""}`}>
-    {menu && <button className="sidebar-scrim" aria-label="Fechar navegação" onClick={() => setMenu(false)} />}
+  const title = [...main, ...collection].find(i => i.path === path)?.label || "Coleção";
+  return <div className="wave-app aura-shell">
     <aside className="wave-sidebar liquid-glass">
-      <div className="side-brand"><button className="wave-brand" onClick={() => go("/app")} aria-label="Wave. Início"><span className="wave-logo"><AudioLines size={24} /></span><strong>Wave.</strong></button>
-        <button className="collapse-button" aria-label={collapsed ? "Expandir menu" : "Recolher menu"} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <ChevronRight size={18} /> : <PanelLeftClose size={18} />}</button>
-        <button className="mobile-close" aria-label="Fechar menu" onClick={() => setMenu(false)}><X size={20} /></button>
-      </div>
-      <nav className="sidebar-scroll" aria-label="Navegação principal"><div className="nav-group">{links(primary)}</div><div className="nav-divider" />
-        <span className="side-caption">Sua coleção</span><div className="nav-group">{links(collection)}</div></nav>
-      <button className="side-profile" onClick={() => window.location.assign("/login")} title="Tela de login">
-        <span className="profile-icon"><UserRound size={20} /></span><span><strong>Wave. local</strong><small>Abrir login</small></span><ChevronRight size={16} />
+      <div className="aura-brand"><span className="aura-mark"><AudioLines size={20} /></span><strong>AURA</strong><small>HI-RES</small></div>
+      <nav className="sidebar-scroll" aria-label="Navegação principal">
+        <div className="nav-group">{links(main)}</div>
+        <div className="nav-divider" /><span className="side-caption">Sua coleção</span>
+        <div className="nav-group">{links(collection)}</div>
+        <div className="nav-divider" /><span className="side-caption">Playlists</span>
+        <div className="nav-group">{library.playlists.map(p => <button key={p.id}
+          className={`nav-item playlist-nav ${path === detailPath("playlist", p.id) ? "active" : ""}`}
+          onClick={() => go(detailPath("playlist", p.id))}><ListMusic size={16} /><span>{p.name}</span><small>{p.trackIds.length}</small></button>)}
+          <button className="nav-item" onClick={() => ui.playlist()}><Plus size={16} /><span>Nova playlist</span></button>
+        </div>
+        <div className="nav-divider" /><span className="side-caption">Mais</span>
+        <button className="nav-item" onClick={() => go("/radio")}><Radio size={16} />Rádio</button>
+        <button className="nav-item" onClick={() => go("/tracks")}><Music2 size={16} />Músicas</button>
+      </nav>
+      <button className="side-profile" onClick={() => window.location.assign("/login")}>
+        <span className="aura-mark">A</span><span><strong>Ouvinte AURA</strong><small>Biblioteca local</small></span>
       </button>
     </aside>
-    <header className="wave-header">
-      <div className="header-left"><button className="mobile-menu round-icon" aria-label="Abrir navegação" onClick={() => setMenu(true)}><Menu size={22} /></button>
-        <button className="back-button liquid-pill" aria-label="Voltar" onClick={() => window.history.back()}><ChevronLeft size={19} /></button>
-        <span className="header-label">{label}</span></div>
-      <div className="header-right">
-        <form className="header-search liquid-pill" role="search" onSubmit={event => {
-          event.preventDefault();
-          const q = searchText.trim();
-          go(q ? `/search?q=${encodeURIComponent(q)}` : "/search");
-        }}>
-          <button type="submit" aria-label="Pesquisar"><Search size={16} /></button>
-          <input aria-label="Pesquisar na biblioteca" placeholder="Pesquisar na biblioteca" value={searchText} onChange={event => setSearchText(event.target.value)} />
-        </form>
-        <span className="header-status liquid-pill"><i /> Biblioteca local</span>
+    <header className={`aura-header ${path === "/app" ? "home-header" : ""}`}>
+      <div><span className="header-kicker">{path === "/app" ? `${greeting()} · Curadoria AURA` : "AURA · Sua música"}</span>
+        <h1>{title}</h1></div>
+      <div className="header-actions">
+        <button className="aura-pill" onClick={() => player.setExpanded(true)}><Expand size={15} /> <span>Player imersivo</span></button>
+        <button className="aura-pill" onClick={() => setQueueOpen(true)}><ListVideo size={16} /> <span>Fila</span></button>
       </div>
+      <span className="mobile-brand"><span className="aura-mark">A</span></span>
     </header>
-    <main className="wave-main" ref={scroll} key="main">
+    <main className="wave-main" ref={scroll}>
       <div className="page-enter" key={path}>{pages[path] || <DetailPage path={path} />}</div>
     </main>
     <PlayerBar />
+    {queueOpen && <QueueDialog close={() => setQueueOpen(false)} />}
+    <nav className="aura-tabbar liquid-glass" aria-label="Navegação móvel" style={{ "--tab-index": tab } as CSSProperties}>
+      <span className="tab-lens" aria-hidden="true" />
+      {main.map(({ path: target, label, icon: Icon }, i) => <button key={target} className={tab === i ? "selected" : ""}
+        aria-current={tab === i ? "page" : undefined} onClick={() => go(target)}><Icon size={19} /><span>{label}</span></button>)}
+    </nav>
   </div>;
 }

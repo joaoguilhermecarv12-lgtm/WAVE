@@ -1,4 +1,4 @@
-# Wave.
+# AURA
 
 Aplicação web responsiva de música em React, TypeScript, Vite e Tailwind. A tela de login original permanece nos arquivos `src/pages/Login.tsx` e `src/components/ui/`, sem alterações.
 
@@ -23,7 +23,7 @@ Use **Importar músicas** para selecionar arquivos de áudio que você tem autor
 
 Em **Músicas**, abra o menu de ações de uma faixa para editar título, artista, álbum, ano, gênero e capa, adicioná-la à fila ou a uma playlist. Álbuns e artistas podem ser salvos ou seguidos nas respectivas páginas. As playlists permitem edição, reordenação e exclusão. O botão da capa do mini player abre o player expandido.
 
-As imagens editoriais em `public/artwork` vêm do export Stitch fornecido. Elas não representam arquivos de áudio disponíveis para reprodução. A biblioteca começa vazia.
+As imagens editoriais em `public/artwork` e `public/aura-editorial` vêm do export Stitch fornecido. Elas não representam arquivos de áudio disponíveis para reprodução. A biblioteca começa vazia.
 
 ## Integração de catálogo
 

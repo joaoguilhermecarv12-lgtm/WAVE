@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Trash2, X } from "lucide-react";
 import { useLibrary } from "./LibraryProvider";
 import { readImage } from "./storage";
@@ -6,14 +6,15 @@ import { art, genres, uid, type Playlist, type Track } from "./types";
 
 export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const el = ref.current;
     el?.showModal();
     return () => { if (el?.open) el.close(); };
   }, []);
-  return <dialog ref={ref} className={`wave-dialog liquid-glass ${wide ? "wide" : ""}`} onCancel={onClose}
+  return <dialog ref={ref} aria-labelledby={titleId} className={`wave-dialog liquid-glass ${wide ? "wide" : ""}`} onCancel={onClose}
     onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className="dialog-inner"><div className="dialog-heading"><h2>{title}</h2><button className="round-icon" aria-label="Fechar" onClick={onClose}><X size={19} /></button></div>{children}</div>
+    <div className="dialog-inner"><div className="dialog-heading"><h2 id={titleId}>{title}</h2><button className="round-icon" aria-label="Fechar" onClick={onClose}><X size={19} /></button></div>{children}</div>
   </dialog>;
 }
 export function CoverField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
