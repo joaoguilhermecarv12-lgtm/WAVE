@@ -64,6 +64,7 @@ export function CatalogSearchBox() {
     ...data.artists.slice(0, 2).map(t => ({ kind: "artist" as const, id: t.id, label: t.name })),
   ];
   return <form className="catalog-search" role="search" onSubmit={e => { e.preventDefault(); submit(); }}
+    onKeyDown={e => { if (e.key === "Escape") { setValue(""); setFocused(false); e.currentTarget.querySelector("input")?.blur(); } }}
     onFocus={() => setFocused(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
     <Search size={15} /><input aria-label="Pesquisar músicas" placeholder="Pesquisar" value={value} onChange={e => setValue(e.target.value)} />
     {focused && value.trim().length >= 2 && <div className="search-suggestions">

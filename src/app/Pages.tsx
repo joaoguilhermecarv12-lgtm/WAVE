@@ -1,3 +1,4 @@
+import { GenreCard } from "./GenreCards";
 import { useEffect, useState } from "react";
 import { EditorialHome } from "./EditorialHome";
 import { CatalogShowcase } from "./CatalogUI";
@@ -31,7 +32,7 @@ function Playlists({ ids }: { ids?: string[] }) {
   return <div className="media-grid">{library.playlists.filter(p => !ids || ids.includes(p.id)).map(p => <MediaCard key={p.id} cover={p.cover} title={p.name} subtitle={`${p.trackIds.length} músicas`} onOpen={() => go(detailPath("playlist", p.id))} />)}</div>;
 }
 function Genres() {
-  return <div className="media-grid genre-grid">{genres.map((g, i) => <MediaCard key={g} cover={art(i + 1)} title={g} subtitle="Explorar gênero" onOpen={() => go(detailPath("genre", g))} />)}</div>;
+  return <div className="media-grid genre-grid">{genres.map(g => <GenreCard key={g} genre={g} />)}</div>;
 }
 export function HomePage() { return <EditorialHome />; }
 export function ExplorePage() {

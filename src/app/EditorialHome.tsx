@@ -7,9 +7,10 @@ import { Empty, MediaCard, SectionTitle } from "./Media";
 import { albumKey, genres, type Track } from "./types";
 import { detailPath, go } from "./navigation";
 import { CatalogShowcase } from "./CatalogUI";
+import { GenreCard } from "./GenreCards";
+import { SurpriseButton } from "./SurpriseButton";
 
 const editorial = (n: number) => `/aura-editorial/image_${n}.png`;
-const genreImages: Record<string, number> = { "Eletrônica": 1, "Hip-hop": 3, "Pagode": 4, "Lo-Fi": 5, "Rock": 6, "Acústico": 4 };
 const moods = [
   { label: "Para você", genres: [] },
   { label: "Foco noturno", genres: ["Lo-Fi"] },
@@ -44,13 +45,13 @@ export function EditorialHome() {
       <button onClick={() => go("/explore")}>Explorar gêneros</button>
     </div>
     <section className="aura-feature" style={{ backgroundImage: `linear-gradient(90deg,#0c0d10f5 0%,#0c0d10c9 32%,#0c0d1040 100%),url(${editorial(1)})` }}>
-      <span className="feature-badge"><AudioLines size={15} /> AURA EDITORIAL</span>
+      <span className="feature-badge"><AudioLines size={15} /> WAVE. EDITORIAL</span>
       <div className="feature-art"><img src={featured?.cover || editorial(2)} alt="" /></div>
-      <div className="feature-copy"><span className="eyebrow">{featured ? "Destaque da biblioteca" : "Curadoria AURA"}</span>
+      <div className="feature-copy"><span className="eyebrow">{featured ? "Destaque da biblioteca" : "Curadoria Wave."}</span>
         <h2>{featured?.title || "Sua próxima descoberta"}</h2>
         <p>{featured ? `${featured.artist} · ${featured.album}` : "Explore sua coleção e encontre seu próximo som."}</p>
       </div>
-      <div className="feature-actions">
+      <div className="feature-actions"><SurpriseButton />
         <button className="aura-primary" onClick={() => featured ? player.play(featured.id, library.tracks.map(t => t.id)) : ui.importFiles}>
           {featured ? <Play size={15} fill="currentColor" /> : <Music2 size={15} />} {featured ? "Ouvir agora" : "Importar músicas"}
         </button>
@@ -68,8 +69,7 @@ export function EditorialHome() {
     <section><SectionTitle title="Feito para você" action={<button className="section-link" onClick={() => go("/explore")}>Explorar tudo <ArrowRight size={14} /></button>} />
       {albums.length ? <div className="media-grid editorial-cards">{albums.map(t => <MediaCard key={albumKey(t)} cover={t.cover} title={t.album} subtitle={t.artist}
         onOpen={() => go(detailPath("album", albumKey(t)))} />)}</div> :
-        <div className="media-grid editorial-cards">{genres.slice(0, 5).map(g => <MediaCard key={g} cover={editorial(genreImages[g])}
-          title={g} subtitle="Explorar gênero" onOpen={() => go(detailPath("genre", g))} />)}</div>}
+        <div className="media-grid editorial-cards">{genres.slice(0, 5).map(g => <GenreCard key={g} genre={g} />)}</div>}
     </section>
     {artists.length > 0 && <section><SectionTitle title="Artistas em destaque" /><div className="media-grid editorial-cards">
       {artists.map(t => <MediaCard key={t.artist} cover={t.cover} title={t.artist} subtitle="Artista" round onOpen={() => go(detailPath("artist", t.artist))} />)}

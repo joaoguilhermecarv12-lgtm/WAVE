@@ -86,12 +86,12 @@ export function Shell() {
   function links(items: typeof main) {
     return items.map(({ path: target, label, icon: Icon }) => <button key={target}
       className={`nav-item ${path === target ? "active" : ""}`} aria-current={path === target ? "page" : undefined}
-      onClick={() => go(target)}><Icon size={17} /><span>{label}</span></button>);
+      onClick={() => { go(target); if (target === "/search") requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".search-field-glass input")?.focus()); }}><Icon size={17} /><span>{label}</span></button>);
   }
   const title = [...main, ...collection].find(i => i.path === path)?.label || "Coleção";
   return <div className="wave-app aura-shell">
     <aside className="wave-sidebar liquid-glass">
-      <div className="aura-brand"><span className="aura-mark"><AudioLines size={20} /></span><strong>AURA</strong><small>HI-RES</small></div>
+      <div className="aura-brand"><span className="aura-mark"><AudioLines size={20} /></span><strong>Wave.</strong><small>HI-RES</small></div>
       <nav className="sidebar-scroll" aria-label="Navegação principal">
         <div className="nav-group">{links(main)}</div>
         <div className="nav-divider" /><span className="side-caption">Sua coleção</span>
@@ -107,18 +107,18 @@ export function Shell() {
         <button className="nav-item" onClick={() => go("/tracks")}><Music2 size={16} />Músicas</button>
       </nav>
       <button className="side-profile" onClick={() => window.location.assign("/login")}>
-        <span className="aura-mark">A</span><span><strong>Ouvinte AURA</strong><small>Biblioteca local</small></span>
+        <span className="aura-mark">W</span><span><strong>Ouvinte Wave.</strong><small>Biblioteca local</small></span>
       </button>
     </aside>
     <header className={`aura-header ${path === "/app" ? "home-header" : ""}`}>
-      <div><span className="header-kicker">{path === "/app" ? `${greeting()} · Curadoria AURA` : "AURA · Sua música"}</span>
+      <div><span className="header-kicker">{path === "/app" ? `${greeting()} · Curadoria Wave.` : "Wave. · Sua música"}</span>
         <h1>{title}</h1></div>
       <div className="header-actions">
-        <CatalogSearchBox />
+        {path !== "/search" && <CatalogSearchBox />}
         <button className="aura-pill" onClick={() => player.setExpanded(true)}><Expand size={15} /> <span>Player imersivo</span></button>
         <button className="aura-pill" onClick={() => setQueueOpen(true)}><ListVideo size={16} /> <span>Fila</span></button>
       </div>
-      <span className="mobile-brand"><span className="aura-mark">A</span></span>
+      <span className="mobile-brand"><span className="aura-mark">W</span></span>
     </header>
     <main className="wave-main" ref={scroll}>
       <div className="page-enter" key={path}>{pages[path] || (path.startsWith("/catalog/") ? <CatalogDetailPage path={path} /> : <DetailPage path={path} />)}</div>

@@ -16,3 +16,9 @@
 .search-results-heading { display: grid; gap: 6px; }
 @media (max-width: 600px) { .search-field-glass { height: 48px; padding: 0 13px; gap: 9px; } .search-sticky { padding-top: 4px; } .search-discovery { padding-top: 42px; } }
 @media (prefers-reduced-motion: reduce) { .search-field-glass, .wave-root .surprise-glass { transition: none; } .surprise-glass:hover, .surprise-glass:active { transform: none; } }
+
+/* Genre artwork uses catalog covers, with a typographic fallback. */
+.wave-root .genre-type { display: grid; place-items: center; font-size: clamp(14px, 2vw, 23px); font-weight: 700; letter-spacing: -.04em; background: linear-gradient(145deg,#26333b,#15161e 65%,#24202d); color: #e3e4ed; }
+.wave-root .wave-main { scroll-padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.wave-root .page-enter { padding-bottom: calc(130px + env(safe-area-inset-bottom)); }
+@media (max-width: 900px) { .wave-root .page-enter { padding-bottom: calc(170px + env(safe-area-inset-bottom)); } }
