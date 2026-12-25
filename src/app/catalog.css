@@ -97,3 +97,11 @@
   .wave-root .aura-header .search-suggestions { max-height: calc(100dvh - 200px); }
 }
 @media (prefers-reduced-motion: reduce) { .wave-root .search-suggestions { animation: none; } }
+
+.lyrics-panel { min-width: 0; }
+.lyrics-text { max-height: min(360px, 45dvh); overscroll-behavior: contain; }
+.synced-lyrics p { padding: 6px 8px; font-size: clamp(15px, 1.5vw, 20px); font-weight: 600; line-height: 1.4; opacity: .58; transition: opacity .2s, color .2s; }
+.synced-lyrics .lyric-past { opacity: .4; }
+.synced-lyrics .lyric-next { opacity: .78; }
+.synced-lyrics .lyric-active { opacity: 1; color: var(--ink); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .synced-lyrics p { transition: none; } }

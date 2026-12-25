@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { getLyrics, parseLrc, type Lyrics } from "../services/musicApi";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { getLyrics, parseLrc, type Lyrics, type LrcLine } from "../services/musicApi";
 import type { Track } from "./types";
 
 export function useTrackLyrics(track?: Track) {
@@ -10,27 +10,45 @@ export function useTrackLyrics(track?: Track) {
   useEffect(() => {
     if (!title || !artist || artist === "Artista desconhecido") { setData(null); setState("idle"); return; }
     const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort("timeout"), 20000);
     setData(null); setState("loading");
     getLyrics(title, artist, album === "Importados" ? "" : album, duration, controller.signal)
       .then(result => { if (!controller.signal.aborted) { setData(result); setState("ready"); } })
-      .catch(() => { if (!controller.signal.aborted) setState("error"); });
-    return () => controller.abort();
+      .catch(() => { if (!controller.signal.aborted || controller.signal.reason === "timeout") setState("error"); })
+      .finally(() => clearTimeout(timer));
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [title, artist, album, duration, attempt]);
   return { data, state, retry: () => setAttempt(n => n + 1) };
 }
+
+export function activeLyric(lines: LrcLine[], position: number) {
+  let low = 0, high = lines.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (lines[mid].at <= position) low = mid + 1; else high = mid;
+  }
+  return low - 1;
+}
+const SyncedLines = memo(function SyncedLines({ lines, active }: { lines: LrcLine[]; active: number }) {
+  const panel = useRef<HTMLDivElement>(null);
+  const current = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const box = panel.current, line = current.current;
+    if (!box || !line) return;
+    const top = line.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight / 3;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    box.scrollTo({ top: Math.max(0, top), behavior: reduced ? "auto" : "smooth" });
+  }, [active]);
+  return <div className="lyrics-text synced-lyrics" ref={panel} tabIndex={0} aria-label="Letra sincronizada">
+    {lines.map((line, i) => <p key={`${line.at}-${i}`} ref={i === active ? current : undefined}
+      className={i === active ? "lyric-active" : i === active + 1 ? "lyric-next" : i < active ? "lyric-past" : ""}>{line.text || " "}</p>)}
+  </div>;
+});
 export function LyricsPanel({ lyrics, position }: { lyrics: ReturnType<typeof useTrackLyrics>; position: number }) {
   const lines = useMemo(() => parseLrc(lyrics.data?.syncedLyrics || ""), [lyrics.data?.syncedLyrics]);
-  const active = lines.reduce((found, line, index) => line.at <= position ? index : found, -1);
-  const activeLine = useRef<HTMLParagraphElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const container = panel.current, line = activeLine.current;
-    if (container && line) container.scrollTo({ top: Math.max(0, line.offsetTop - container.clientHeight / 3), behavior: "auto" });
-  }, [active]);
-  if (lyrics.state === "loading") return <p className="muted">Buscando letra…</p>;
-  if (lyrics.state === "error") return <p className="muted">Letras indisponíveis. <button className="section-link" onClick={lyrics.retry}>Tentar novamente</button></p>;
-  if (lines.length) return <div className="lyrics-text" ref={panel}>{lines.map((line, i) =>
-    <p key={`${line.at}-${i}`} ref={i === active ? activeLine : undefined} className={i === active ? "lyric-active" : ""}>{line.text || " "}</p>)}</div>;
-  if (lyrics.data?.plainLyrics) return <div className="lyrics-text plain-lyrics">{lyrics.data.plainLyrics}</div>;
-  return <p className="muted">Letra não encontrada. Confira o título e o artista nas informações da faixa.</p>;
+  if (lyrics.state === "loading") return <p className="muted" role="status">Buscando letra…</p>;
+  if (lyrics.state === "error") return <p className="muted" role="status">Letras indisponíveis. <button className="section-link" onClick={lyrics.retry}>Tentar novamente</button></p>;
+  if (lines.length) return <SyncedLines lines={lines} active={activeLyric(lines, position)} />;
+  if (lyrics.data?.plainLyrics) return <><p className="muted">Letra sem sincronização disponível.</p><div className="lyrics-text plain-lyrics" tabIndex={0}>{lyrics.data.plainLyrics}</div></>;
+  return <p className="muted">{lyrics.state === "idle" ? "Informe título e artista para buscar a letra." : "Letra não encontrada. Confira o título e o artista da faixa."}</p>;
 }

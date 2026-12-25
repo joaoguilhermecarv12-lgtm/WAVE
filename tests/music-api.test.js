@@ -61,5 +61,5 @@ test("LRCLIB missing and upstream errors have distinct responses", async t => {
   const missing = await call(lyrics, "/api/lyrics?title=Faixa&artist=Artista");
   assert.equal(missing.statusCode, 200); assert.equal(missing.data, null);
   mock.mock.mockImplementation(async () => { throw new Error("offline"); });
-  assert.equal((await call(lyrics, "/api/lyrics?title=Faixa&artist=Artista")).statusCode, 502);
+  assert.equal((await call(lyrics, "/api/lyrics?title=Outra&artist=Artista")).statusCode, 502);
 });
