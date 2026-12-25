@@ -10,7 +10,7 @@ import { go, usePath } from "./navigation";
 import "./wave.css";
 
 const primary = [
-  { path: "/", label: "Início", icon: Home },
+  { path: "/app", label: "Início", icon: Home },
   { path: "/explore", label: "Explorar", icon: Compass },
   { path: "/radio", label: "Rádio", icon: Radio },
   { path: "/search", label: "Pesquisa", icon: Search },
@@ -32,7 +32,7 @@ export function Shell() {
   const item = [...primary, ...collection].find(x => x.path === path);
   const label = item?.label || "Coleção";
   const pages: Record<string, JSX.Element> = {
-    "/": <HomePage />, "/explore": <ExplorePage />, "/radio": <RadioPage />, "/search": <SearchPage />,
+    "/app": <HomePage />, "/explore": <ExplorePage />, "/radio": <RadioPage />, "/search": <SearchPage />,
     "/library": <LibraryPage />, "/recent": <RecentPage />, "/artists": <ArtistsPage />,
     "/albums": <AlbumsPage />, "/tracks": <TracksPage />, "/playlists": <PlaylistsPage />,
   };
@@ -46,7 +46,7 @@ export function Shell() {
   return <div className={`wave-app ${collapsed ? "sidebar-collapsed" : ""} ${menu ? "menu-open" : ""}`}>
     {menu && <button className="sidebar-scrim" aria-label="Fechar navegação" onClick={() => setMenu(false)} />}
     <aside className="wave-sidebar">
-      <div className="side-brand"><button className="wave-brand" onClick={() => go("/")} aria-label="Wave. Início"><span className="wave-logo"><AudioLines size={24} /></span><strong>Wave.</strong></button>
+      <div className="side-brand"><button className="wave-brand" onClick={() => go("/app")} aria-label="Wave. Início"><span className="wave-logo"><AudioLines size={24} /></span><strong>Wave.</strong></button>
         <button className="collapse-button" aria-label={collapsed ? "Expandir menu" : "Recolher menu"} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <ChevronRight size={18} /> : <PanelLeftClose size={18} />}</button>
         <button className="mobile-close" aria-label="Fechar menu" onClick={() => setMenu(false)}><X size={20} /></button>
       </div>

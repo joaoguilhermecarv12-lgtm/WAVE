@@ -5,7 +5,7 @@ import { SignIn1 } from "@/components/ui/modern-stunning-sign-in";
 export default function Login() {
   return (
     <FluidParticlesBackground>
-      <SignIn1 title="Wave." />
+      <SignIn1 title="Wave." onSuccess={() => window.location.assign("/app")} />
     </FluidParticlesBackground>
   );
 }

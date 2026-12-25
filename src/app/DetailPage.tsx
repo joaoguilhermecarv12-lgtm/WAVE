@@ -20,7 +20,7 @@ export function DetailPage({ path }: { path: string }) {
     kind === "genre" ? library.tracks.filter(t => t.genre === key) : track ? [track] : [];
   const first = tracks[0];
   const valid = Boolean(playlist || first || (kind === "genre" && genres.includes(key)));
-  if (!valid) return <div className="page-content"><Empty title="Página não encontrada" text="Volte ao início para continuar." action="Ir ao início" onAction={() => go("/")} /></div>;
+  if (!valid) return <div className="page-content"><Empty title="Página não encontrada" text="Volte ao início para continuar." action="Ir ao início" onAction={() => go("/app")} /></div>;
   const title = playlist?.name || (kind === "album" ? first?.album : kind === "artist" ? first?.artist : kind === "track" ? track?.title : key) || "";
   const cover = playlist?.cover || first?.cover || art(genres.indexOf(key) + 1);
   const saved = kind === "album" ? library.savedAlbums.includes(key) : library.followedArtists.includes(key);
