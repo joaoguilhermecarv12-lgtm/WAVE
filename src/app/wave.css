@@ -107,18 +107,23 @@
 }
 .mood-pills button.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .aura-feature {
-  position: relative;
+  position: relative; isolation: isolate; overflow: hidden;
   min-height: 220px; display: flex; align-items: end; gap: 20px; padding: 24px;
-  border: 1px solid #ffffff30; border-radius: 24px; background-size: cover; background-position: center;
-  box-shadow: inset 0 1px 0 #ffffff12, 0 12px 32px #0003;
+  border: 1px solid #ffffff28; border-radius: 24px;
+  background: linear-gradient(135deg, #22242b, #101116 55%, #1a1b22);
+  box-shadow: inset 0 1px 0 #ffffff28, 0 12px 32px #0005;
+  -webkit-backdrop-filter: blur(28px) saturate(175%); backdrop-filter: blur(28px) saturate(175%);
+}
+.aura-feature::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse at 85% 5%, #ffffff13, transparent 55%),
+    repeating-linear-gradient(120deg, #ffffff05 0 1px, transparent 1px 24px);
 }
 .feature-badge {
   position: absolute; top: 15px; right: 16px; display: flex; align-items: center; gap: 6px;
   padding: 5px 9px; border: 1px solid #ffffff26; border-radius: 99px;
   background: #1b1b22a6; color: #e5e5eb; font: 10px ui-monospace, monospace; letter-spacing: .06em;
 }
-.feature-art { width: 112px; height: 112px; flex-shrink: 0; }
-.feature-art img { width: 100%; height: 100%; border-radius: 15px; border: 1px solid #ffffff2b; }
 .feature-copy { min-width: 0; flex: 1; padding-bottom: 4px; }
 .feature-copy h2 { font-size: clamp(25px, 2.7vw, 40px); font-weight: 650; letter-spacing: -.05em; line-height: 1.13; margin: 5px 0; }
 .feature-copy p { color: #c1c1ca; font-size: 14px; line-height: 1.4; }
@@ -291,8 +296,6 @@
   .aura-feature { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: start; justify-content: end; gap: 5px; min-height: 210px; padding: 16px; border-radius: 21px; overflow: hidden; }
   .aura-feature::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, #08080af5, #08080a30 85%); pointer-events: none; }
   .feature-badge { display: none; }
-  .feature-art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; opacity: .35; }
-  .feature-art img { border: 0; border-radius: 0; }
   .feature-copy { flex: none; padding: 0; }
   .feature-copy h2 { font-size: 25px; margin: 4px 0; }
   .feature-copy p { font-size: 12px; }
@@ -355,3 +358,7 @@
   }
   .liquid-glass::before { display: none; }
 }
+
+.wave-root .wave-main--home { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+.wave-root .wave-main--home .page-enter { padding-bottom: 0; }
+@media (max-width: 760px) { .wave-root .wave-main--home { padding-bottom: calc(170px + env(safe-area-inset-bottom)); } }

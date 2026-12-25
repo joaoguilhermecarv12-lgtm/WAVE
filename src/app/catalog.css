@@ -48,3 +48,6 @@
 @media (prefers-reduced-motion: reduce) {
   .lyrics-text { scroll-behavior: auto; }
 }
+
+.wave-root .catalog-search input:focus-visible { outline: none; }
+.wave-root .catalog-search:focus-within { box-shadow: 0 0 0 1px #ffffff4d; }

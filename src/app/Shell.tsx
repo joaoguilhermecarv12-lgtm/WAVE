@@ -84,7 +84,7 @@ export function Shell() {
     "/artists": <ArtistsPage />, "/albums": <AlbumsPage />, "/tracks": <TracksPage />, "/playlists": <PlaylistsPage />,
   };
   function links(items: typeof main) {
-    return items.map(({ path: target, label, icon: Icon }) => <button key={target}
+    return items.filter(item => item.path !== "/search").map(({ path: target, label, icon: Icon }) => <button key={target}
       className={`nav-item ${path === target ? "active" : ""}`} aria-current={path === target ? "page" : undefined}
       onClick={() => { go(target); if (target === "/search") requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".search-field-glass input")?.focus()); }}><Icon size={17} /><span>{label}</span></button>);
   }
@@ -120,7 +120,7 @@ export function Shell() {
       </div>
       <span className="mobile-brand"><span className="aura-mark">W</span></span>
     </header>
-    <main className="wave-main" ref={scroll}>
+    <main className={`wave-main ${path === "/app" ? "wave-main--home" : ""}`} ref={scroll}>
       <div className="page-enter" key={path}>{pages[path] || (path.startsWith("/catalog/") ? <CatalogDetailPage path={path} /> : <DetailPage path={path} />)}</div>
     </main>
     <PlayerBar />

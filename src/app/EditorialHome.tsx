@@ -10,7 +10,6 @@ import { CatalogShowcase } from "./CatalogUI";
 import { GenreCard } from "./GenreCards";
 import { SurpriseButton } from "./SurpriseButton";
 
-const editorial = (n: number) => `/aura-editorial/image_${n}.png`;
 const moods = [
   { label: "Para você", genres: [] },
   { label: "Foco noturno", genres: ["Lo-Fi"] },
@@ -44,9 +43,8 @@ export function EditorialHome() {
       {moods.map((m, i) => <button key={m.label} className={mood === i ? "active" : ""} aria-pressed={mood === i} onClick={() => setMood(i)}>{m.label}</button>)}
       <button onClick={() => go("/explore")}>Explorar gêneros</button>
     </div>
-    <section className="aura-feature" style={{ backgroundImage: `linear-gradient(90deg,#0c0d10f5 0%,#0c0d10c9 32%,#0c0d1040 100%),url(${editorial(1)})` }}>
+    <section className="aura-feature">
       <span className="feature-badge"><AudioLines size={15} /> WAVE. EDITORIAL</span>
-      <div className="feature-art"><img src={featured?.cover || editorial(2)} alt="" /></div>
       <div className="feature-copy"><span className="eyebrow">{featured ? "Destaque da biblioteca" : "Curadoria Wave."}</span>
         <h2>{featured?.title || "Sua próxima descoberta"}</h2>
         <p>{featured ? `${featured.artist} · ${featured.album}` : "Explore sua coleção e encontre seu próximo som."}</p>
