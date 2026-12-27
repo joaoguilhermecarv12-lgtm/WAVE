@@ -1,0 +1,32 @@
+{
+  "name": "wave-desktop-wrapper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Janela desktop do Wave.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:local": "electron . --local",
+    "build:win": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "app.wave.desktop",
+    "productName": "Wave",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ]
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

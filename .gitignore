@@ -2,3 +2,7 @@ node_modules/
 dist/
 *.local
 .DS_Store
+
+# Electron desktop wrapper
+desktop/dist/
+desktop/node_modules/
