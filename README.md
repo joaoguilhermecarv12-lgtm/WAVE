@@ -1,4 +1,4 @@
-# AURA
+# AURA / Wave.
 
 Aplicação web responsiva de música em React, TypeScript, Vite e Tailwind. A tela de login original permanece nos arquivos `src/pages/Login.tsx` e `src/components/ui/`, sem alterações.
 
