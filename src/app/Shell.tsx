@@ -115,11 +115,11 @@ export function Shell() {
         <h1>{title}</h1></div>
       {path !== "/search" && <CatalogSearchBox />}
       <div className="header-actions">
-        <button className="aura-pill" onClick={ui.community}><Plus size={15} /> <span>Adicionar música</span></button>
+        <button className="aura-pill" aria-label="Adicionar música" onClick={ui.community}><Plus size={15} /> <span>Adicionar música</span></button>
         <button className="aura-pill" onClick={() => player.setExpanded(true)}><Expand size={15} /> <span>Player imersivo</span></button>
         <button className="aura-pill" onClick={() => setQueueOpen(true)}><ListVideo size={16} /> <span>Fila</span></button>
       </div>
-      <span className="mobile-brand"><span className="aura-mark">W</span></span>
+      <div className="mobile-brand"><button className="mobile-add-track" aria-label="Adicionar música" onClick={ui.community}><Plus size={16} /> Adicionar</button><span className="aura-mark">W</span></div>
     </header>
     <main className={`wave-main ${path === "/app" ? "wave-main--home" : ""}`} ref={scroll}>
       <div className="page-enter" key={path}>{pages[path] || (path.startsWith("/catalog/") ? <CatalogDetailPage path={path} /> : <DetailPage path={path} />)}</div>

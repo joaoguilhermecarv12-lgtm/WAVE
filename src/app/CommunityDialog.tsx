@@ -29,8 +29,8 @@ export function CommunityDialog({ close }: { close: () => void }) {
         <button type="button" className={tab === "upload" ? "active" : ""} onClick={() => setTab("upload")}>Enviar MP3</button></div>
       <label>Título<input required maxLength={160} value={title} onChange={e => setTitle(e.target.value)} /></label>
       <label>Artista<input required maxLength={160} value={artist} onChange={e => setArtist(e.target.value)} /></label>
-      {tab === "youtube" ? <label>Link<input type="url" required value={link} onChange={e => setLink(e.target.value)} /></label> :
-        <label>MP3 · até 4 MB<input type="file" accept="audio/mpeg,.mp3" required onChange={e => setFile(e.target.files?.[0] || null)} /></label>}
+      {tab === "youtube" ? <label key="youtube-link">Link<input type="url" required value={link} onChange={e => setLink(e.target.value)} /></label> :
+        <label key="upload-file">MP3 · até 4 MB<input type="file" accept="audio/mpeg,.mp3" required onChange={e => setFile(e.target.files?.[0] || null)} /></label>}
       <label>Seu nome<input maxLength={80} value={name} onChange={e => setName(e.target.value)} placeholder="Anônimo" /></label>
       {error && <p role="alert">{error}</p>}
       <button className="wave-primary" disabled={busy}>{busy ? "Publicando…" : "Publicar música"}</button>
