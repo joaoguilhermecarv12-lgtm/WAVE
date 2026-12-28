@@ -3,6 +3,7 @@ export type Track = {
   title: string;
   artist: string;
   album: string;
+  postedBy?: string;
   year?: number;
   genre?: string;
   duration: number;

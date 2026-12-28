@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search, X, Music2 } from "lucide-react";
 import { useLibrary } from "./LibraryProvider";
+import { useUI } from "./UIProvider";
+import { CommunityTracks } from "./CommunityTracks";
 import { SurpriseButton } from "./SurpriseButton";
 import { CatalogSearchResults } from "./CatalogUI";
 import { MediaCard, SectionTitle, TrackList } from "./Media";
@@ -10,6 +12,7 @@ import { detailPath, go } from "./navigation";
 
 export function SearchExperience() {
   const { library, ready, loadError } = useLibrary();
+  const ui = useUI();
   const [input, setInput] = useState(() => new URLSearchParams(location.search).get("q") || "");
   useEffect(() => {
     const sync = () => setInput(new URLSearchParams(location.search).get("q") || "");
@@ -35,6 +38,7 @@ export function SearchExperience() {
   const count = Object.values(results).reduce((sum, list) => sum + list.length, 0);
 
   return <div className="page-content search-experience">
+    <button className="aura-pill" onClick={ui.community}>+ Adicionar música</button>
     <div className="search-sticky"><div className="search-field-glass">
       <Search size={21} aria-hidden="true" />
       <input autoFocus onKeyDown={e => { if (e.key === "Escape") { change(""); e.currentTarget.blur(); } }} aria-label="Pesquisar na biblioteca e no catálogo" value={input} onChange={e => change(e.target.value)} placeholder="Músicas, artistas, álbuns ou playlists" />
@@ -54,6 +58,7 @@ export function SearchExperience() {
         {results.artists.length > 0 && <section><SectionTitle title="Artistas" /><div className="media-grid">{results.artists.map(t => <MediaCard key={t.artist} cover={t.cover} title={t.artist} subtitle="Artista" round onOpen={() => go(detailPath("artist", t.artist))} />)}</div></section>}
         {results.playlists.length > 0 && <section><SectionTitle title="Playlists" /><div className="media-grid">{results.playlists.map(p => <MediaCard key={p.id} cover={p.cover} title={p.name} subtitle={`${p.trackIds.length} músicas`} onOpen={() => go(detailPath("playlist", p.id))} />)}</div></section>}
       </>}
+      <CommunityTracks query={query} />
       <CatalogSearchResults query={query} />
     </>}
   </div>;

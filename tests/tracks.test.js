@@ -18,5 +18,5 @@ test("tracks lists configured library metadata", async t => {
       audio_url: "https://example.supabase.co/storage/v1/object/public/wave-audio/test.wav", cover_url: "", created_at: "2026-01-01" }]);
   });
   const res = await call(); assert.equal(res.statusCode, 200); assert.equal(res.body[0].title, "Teste");
-  assert.equal((await call("POST")).statusCode, 405);
+  assert.equal((await call("PUT")).statusCode, 405);
 });

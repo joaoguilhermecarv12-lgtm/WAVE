@@ -115,6 +115,7 @@ export function Shell() {
         <h1>{title}</h1></div>
       {path !== "/search" && <CatalogSearchBox />}
       <div className="header-actions">
+        <button className="aura-pill" onClick={ui.community}><Plus size={15} /> <span>Adicionar música</span></button>
         <button className="aura-pill" onClick={() => player.setExpanded(true)}><Expand size={15} /> <span>Player imersivo</span></button>
         <button className="aura-pill" onClick={() => setQueueOpen(true)}><ListVideo size={16} /> <span>Fila</span></button>
       </div>

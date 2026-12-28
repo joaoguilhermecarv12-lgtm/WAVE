@@ -13,7 +13,7 @@ export function TrackRow({ track, list }: { track: Track; list: string[] }) {
   return <div className={`track-row ${player.current?.id === track.id ? "current" : ""}`}>
     <button className="track-main" onClick={() => player.play(track.id, list)} aria-label={`Reproduzir ${track.title}`}>
       <span className="track-cover"><img src={track.cover} alt="" /><Play size={16} fill="currentColor" /></span>
-      <span><strong>{track.title}</strong><small>{track.artist}</small></span>
+      <span><strong>{track.title}</strong><small>{track.artist}{track.postedBy ? ` · Postado por ${track.postedBy}` : ""}</small></span>
     </button>
     <span className="track-time">{track.duration ? time(track.duration) : "—"}</span>
     <button className={`round-icon ${favorite ? "is-on" : ""}`} aria-label={favorite ? "Remover dos favoritos" : "Favoritar"} onClick={() => update(old => ({ ...old, favorites: favorite ? old.favorites.filter(id => id !== track.id) : [...old.favorites, track.id] }))}><Heart size={17} fill={favorite ? "currentColor" : "none"} /></button>

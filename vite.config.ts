@@ -4,11 +4,12 @@ import path from "path";
 import deezer from "./api/deezer.js";
 import lyrics from "./api/lyrics.js";
 import tracks from "./api/tracks.js";
+import upload from "./api/upload.js";
 
 function localApi(): Plugin {
   const middleware = (req: any, res: any, next: () => void) => {
     const pathname = (req.url || "").split("?")[0];
-    const handler = pathname === "/api/deezer" || pathname === "/api/catalog" ? deezer : pathname === "/api/lyrics" ? lyrics : pathname === "/api/tracks" ? tracks : null;
+    const handler = pathname === "/api/deezer" || pathname === "/api/catalog" ? deezer : pathname === "/api/lyrics" ? lyrics : pathname === "/api/tracks" ? tracks : pathname === "/api/upload" ? upload : null;
     if (!handler) { next(); return; }
     void handler(req, res).catch(() => {
       if (!res.headersSent) {

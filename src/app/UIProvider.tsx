@@ -1,10 +1,11 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { Dialog, PlaylistEditor, TrackEditor } from "./Dialogs";
+import { CommunityDialog } from "./CommunityDialog";
 import { useLibrary } from "./LibraryProvider";
 import type { Playlist, Track } from "./types";
 
-type Modal = { kind: "playlist"; playlist?: Playlist; track?: string } | { kind: "track"; track: Track } | { kind: "add"; track: string } | null;
-type UI = { importFiles: () => void; playlist: (p?: Playlist, track?: string) => void; editTrack: (t: Track) => void; addToPlaylist: (id: string) => void };
+type Modal = { kind: "community" } | { kind: "playlist"; playlist?: Playlist; track?: string } | { kind: "track"; track: Track } | { kind: "add"; track: string } | null;
+type UI = { community: () => void; importFiles: () => void; playlist: (p?: Playlist, track?: string) => void; editTrack: (t: Track) => void; addToPlaylist: (id: string) => void };
 const Context = createContext<UI | null>(null);
 export function useUI() {
   const value = useContext(Context);
@@ -17,6 +18,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [modal, setModal] = useState<Modal>(null);
   const close = () => setModal(null);
   const ui: UI = {
+    community: () => setModal({ kind: "community" }),
     importFiles: () => file.current?.click(),
     playlist: (playlist, track) => setModal({ kind: "playlist", playlist, track }),
     editTrack: track => setModal({ kind: "track", track }),
@@ -28,6 +30,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
       e.target.value = "";
     }} />
     {children}
+    {modal?.kind === "community" && <CommunityDialog close={close} />}
     {modal?.kind === "playlist" && <PlaylistEditor key={modal.playlist?.id || "new"} playlist={modal.playlist} initialTrack={modal.track} close={close} />}
     {modal?.kind === "track" && <TrackEditor track={modal.track} close={close} />}
     {modal?.kind === "add" && <Dialog title="Adicionar à playlist" onClose={close}>

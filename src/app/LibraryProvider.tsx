@@ -41,12 +41,14 @@ export function LibraryProvider({ children, catalog }: { children: ReactNode; ca
   useEffect(() => {
     if (!ready || !catalog) return;
     let active = true;
-    catalog.listTracks().then(tracks => {
+    const refresh = () => catalog.listTracks().then(tracks => {
       if (active) setLibrary(old => ({ ...old, tracks: [
-        ...old.tracks, ...tracks.filter(t => !old.tracks.some(existing => existing.id === t.id)),
+        ...old.tracks.filter(t => !t.id.startsWith("supabase:")), ...tracks,
       ] }));
     }).catch(() => { if (active) setMessage("Não foi possível carregar o catálogo conectado."); });
-    return () => { active = false; };
+    void refresh();
+    window.addEventListener("wave-community-updated", refresh);
+    return () => { active = false; window.removeEventListener("wave-community-updated", refresh); };
   }, [ready, catalog]);
   useEffect(() => {
     if (!message) return;

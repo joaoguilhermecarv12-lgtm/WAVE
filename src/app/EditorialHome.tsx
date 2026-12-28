@@ -9,6 +9,7 @@ import { detailPath, go } from "./navigation";
 import { CatalogShowcase } from "./CatalogUI";
 import { GenreCard } from "./GenreCards";
 import { SurpriseButton } from "./SurpriseButton";
+import { CommunityTracks } from "./CommunityTracks";
 
 const moods = [
   { label: "Para você", genres: [] },
@@ -64,6 +65,7 @@ export function EditorialHome() {
       </button>)}</div> : <div className="inline-empty">Suas últimas reproduções aparecerão aqui.</div>}
     </section>
     <CatalogShowcase />
+    <CommunityTracks />
     <section><SectionTitle title="Feito para você" action={<button className="section-link" onClick={() => go("/explore")}>Explorar tudo <ArrowRight size={14} /></button>} />
       {albums.length ? <div className="media-grid editorial-cards">{albums.map(t => <MediaCard key={albumKey(t)} cover={t.cover} title={t.album} subtitle={t.artist}
         onOpen={() => go(detailPath("album", albumKey(t)))} />)}</div> :
