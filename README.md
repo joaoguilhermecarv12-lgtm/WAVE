@@ -43,3 +43,9 @@ npm run build
 O login fornecido contém navegação local de demonstração. Não há backend de autenticação, cadastro ou recuperação conectado no projeto recebido. Os dados da biblioteca são locais ao navegador e compartilhados nesse perfil de navegador. Não há sincronização entre dispositivos nem isolamento entre contas. Para disponibilizar contas reais, será necessário integrar um provedor de identidade e uma persistência por usuário em um serviço apropriado.
 
 O arquivo `vercel.json` prioriza as funções e arquivos existentes antes da regra de navegação SPA.
+
+## Persistência de dados no Supabase
+
+`src/lib/wavePersistence.ts` fornece operações de leitura e gravação para `wave_profiles`, `wave_playlists` e `wave_favorites`. A fábrica recebe a URL base REST e uma função `fetch` configurada pelo aplicativo.
+
+O serviço ainda não está conectado à sessão nem à interface. Sem um cliente de dados com sessão disponível, a sincronização de contas não ocorre. A biblioteca e os arquivos de áudio continuam no IndexedDB. Prévias externas do Deezer não são reproduzidas pelo player.
