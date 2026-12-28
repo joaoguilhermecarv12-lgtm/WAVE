@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { setGuest } from "./guest";
+import { finishDesktopGoogle, startDesktopGoogle } from "./desktopOAuth";
 
 type Auth = {
   user: User | null;
@@ -10,7 +11,7 @@ type Auth = {
   recovering: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<{ needsConfirmation: boolean }>;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: () => Promise<string | void>;
   resetPassword: (email: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -44,6 +45,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(({ data }) => apply(data.session)).catch(() => apply(null));
     return () => { active = false; data.subscription.unsubscribe(); };
   }, []);
+  useEffect(() => window.waveDesktop?.onOAuthCallback(url => {
+    finishDesktopGoogle(url).then(done => { if (done) window.location.assign("/app"); })
+      .catch(() => window.alert("Não foi possível concluir o login com Google."));
+  }), []);
   const value: Auth = {
     session, user: session?.user ?? null, loading, recovering,
     async signIn(email, password) {
@@ -56,6 +61,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { needsConfirmation: !data.session };
     },
     async signInWithGoogle() {
+      client();
+      if (window.waveDesktop) {
+        await startDesktopGoogle();
+        return "Conclua o login no navegador.";
+      }
       const { error } = await client().auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${window.location.origin}/app` } });
       if (error) throw new Error("Login com Google indisponível.");
     },

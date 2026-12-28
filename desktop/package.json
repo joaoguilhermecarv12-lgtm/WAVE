@@ -12,11 +12,14 @@
   "build": {
     "appId": "app.wave.desktop",
     "productName": "Wave",
+    "protocols": [{ "name": "Wave", "schemes": ["wave"] }],
     "directories": {
       "output": "dist"
     },
     "files": [
       "main.js",
+      "preload.js",
+      "security.js",
       "package.json"
     ],
     "win": {

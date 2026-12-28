@@ -10,7 +10,7 @@ export interface SignIn1Props {
   onSignUp: (email: string, password: string) => Promise<string | void>;
   onReset: (email: string) => Promise<string>;
   onUpdatePassword: (password: string) => Promise<void>;
-  onGoogle: () => Promise<void>;
+  onGoogle: () => Promise<string | void>;
   onGuest: () => Promise<void>;
 }
 
