@@ -18,7 +18,7 @@ const chartCache: { expires: number; value?: Catalog; pending?: Promise<Catalog>
 export function getChart() {
   if (chartCache.value && Date.now() < chartCache.expires) return Promise.resolve(chartCache.value);
   if (!chartCache.pending) {
-    chartCache.pending = request<Catalog>("/api/deezer?type=chart").then(value => {
+    chartCache.pending = request<Catalog>("/api/catalog?type=chart").then(value => {
       chartCache.value = value; chartCache.expires = Date.now() + 5 * 60 * 1000; return value;
     }).finally(() => { chartCache.pending = undefined; });
   }
@@ -47,7 +47,7 @@ export function useCatalogSearch(query: string) {
     setState("loading"); setData(empty);
     const timer = window.setTimeout(() => {
       Promise.all((["track", "album", "artist"] as const).map(category =>
-        request<Catalog>(`/api/deezer?type=search&category=${category}&q=${encodeURIComponent(q)}`, controller.signal)))
+        request<Catalog>(`/api/catalog?type=search&category=${category}&q=${encodeURIComponent(q)}`, controller.signal)))
         .then(([t, a, r]) => { if (!controller.signal.aborted) { setData({ tracks: t.tracks, albums: a.albums, artists: r.artists }); setState("ready"); } })
         .catch(() => { if (!controller.signal.aborted) setState("error"); });
     }, 350);
@@ -56,7 +56,7 @@ export function useCatalogSearch(query: string) {
   return { data, state };
 }
 export const getDetail = (kind: CatalogKind, id: string, signal?: AbortSignal) =>
-  request<CatalogDetail>(`/api/deezer?type=${kind}&id=${encodeURIComponent(id)}`, signal);
+  request<CatalogDetail>(`/api/catalog?type=${kind}&id=${encodeURIComponent(id)}`, signal);
 export const getLyrics = (title: string, artist: string, album: string, duration: number, signal?: AbortSignal) => {
   const p = new URLSearchParams({ title, artist });
   if (album) p.set("album", album);

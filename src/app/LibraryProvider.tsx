@@ -34,7 +34,7 @@ export function LibraryProvider({ children, catalog }: { children: ReactNode; ca
   }, []);
   useEffect(() => {
     if (!ready) return;
-    saving.current = saving.current.catch(() => {}).then(() => saveLibrary(library)).catch(() => {
+    saving.current = saving.current.catch(() => {}).then(() => saveLibrary({ ...library, tracks: library.tracks.filter(t => !t.id.startsWith("supabase:")) })).catch(() => {
       setMessage("Não foi possível salvar a biblioteca neste navegador.");
     });
   }, [library, ready]);

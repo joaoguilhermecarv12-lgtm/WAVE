@@ -1,13 +1,14 @@
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import deezer from "./api/deezer.js";
 import lyrics from "./api/lyrics.js";
+import tracks from "./api/tracks.js";
 
 function localApi(): Plugin {
   const middleware = (req: any, res: any, next: () => void) => {
     const pathname = (req.url || "").split("?")[0];
-    const handler = pathname === "/api/deezer" ? deezer : pathname === "/api/lyrics" ? lyrics : null;
+    const handler = pathname === "/api/deezer" || pathname === "/api/catalog" ? deezer : pathname === "/api/lyrics" ? lyrics : pathname === "/api/tracks" ? tracks : null;
     if (!handler) { next(); return; }
     void handler(req, res).catch(() => {
       if (!res.headersSent) {
@@ -23,7 +24,11 @@ function localApi(): Plugin {
     configurePreviewServer(server) { server.middlewares.use(middleware); },
   };
 }
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  for (const key of ["SUPABASE_URL", "SUPABASE_ANON_KEY"]) if (!process.env[key] && env[key]) process.env[key] = env[key];
+  return {
   plugins: [react(), localApi()],
   resolve: { alias: { "@": path.resolve(__dirname, "./src") } },
+  };
 });

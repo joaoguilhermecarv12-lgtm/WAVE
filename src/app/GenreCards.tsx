@@ -6,7 +6,7 @@ export function GenreCard({ genre }: { genre: string }) {
   const [cover, setCover] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/deezer?type=search&category=album&q=${encodeURIComponent(genre)}`, { signal: controller.signal })
+    fetch(`/api/catalog?type=search&category=album&q=${encodeURIComponent(genre)}`, { signal: controller.signal })
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (data?.albums?.[0]?.cover) setCover(data.albums[0].cover); })
       .catch(() => {});

@@ -6,3 +6,7 @@ dist/
 # Electron desktop wrapper
 desktop/dist/
 desktop/node_modules/
+
+.env
+.env.*
+!.env.example
