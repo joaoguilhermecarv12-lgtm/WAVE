@@ -12,9 +12,8 @@ function album(a) {
 }
 function track(t) {
   if (!t?.id) return null;
-  // Catalog metadata only. External audio URLs are intentionally not returned.
   return { id: t.id, title: t.title || "", duration: t.duration || 0,
-    artist: artist(t.artist), album: album(t.album), link: t.link || "" };
+    artist: artist(t.artist), album: album(t.album), link: t.link || "", preview: image(t.preview) };
 }
 const list = (value, map) => (Array.isArray(value) ? value : value?.data || []).map(map).filter(Boolean);
 export default async function deezer(req, res) {
@@ -50,7 +49,8 @@ export default async function deezer(req, res) {
       ]);
       tracks = list(top?.data?.data, track); albums = list(releases?.data?.data, album);
     }
-    return json(res, 200, { item, tracks, albums }, true);
+    // As URLs de prévia expiram, por isso o detalhe da faixa não é guardado em cache.
+    return json(res, 200, { item, tracks, albums }, type !== "track");
   } catch {
     return json(res, 502, { error: "Não foi possível consultar o catálogo Deezer." });
   }

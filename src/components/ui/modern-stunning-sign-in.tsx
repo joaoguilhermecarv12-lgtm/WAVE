@@ -1,58 +1,67 @@
 "use client";
 
 import * as React from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 export interface SignIn1Props {
   title?: string;
-  onSuccess?: (mode: "email" | "google" | "guest", email?: string) => void;
+  recovering?: boolean;
+  onSignIn: (email: string, password: string) => Promise<void>;
+  onSignUp: (email: string, password: string) => Promise<string | void>;
+  onReset: (email: string) => Promise<string>;
+  onUpdatePassword: (password: string) => Promise<void>;
+  onGoogle: () => Promise<void>;
+  onGuest: () => Promise<void>;
 }
 
-const SignIn1 = ({ title = "Wave.", onSuccess }: SignIn1Props) => {
+const SignIn1 = ({ title = "Wave.", recovering, onSignIn, onSignUp, onReset, onUpdatePassword, onGoogle, onGuest }: SignIn1Props) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
+  const busy = useRef(false);
 
   const validateEmail = (value: string) => {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   };
 
-  const completeAuth = (mode: "email" | "google" | "guest", userEmail?: string) => {
+  const run = async (action: () => Promise<string | void>) => {
+    if (busy.current) return;
+    busy.current = true;
+    setError("");
+    setInfo("");
     try {
-      if (mode === "guest") {
-        localStorage.setItem("wave_guest", "true");
-        localStorage.removeItem("wave_user_email");
-      } else {
-        localStorage.setItem("wave_guest", "false");
-        localStorage.setItem("wave_user_email", userEmail || `${mode}@wave.app`);
-      }
-    } catch {
-      // Ignore storage errors
+      setInfo((await action()) || "");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha na autenticação.");
+    } finally {
+      busy.current = false;
     }
+  };
 
-    if (onSuccess) {
-      onSuccess(mode, userEmail);
-    } else {
-      window.location.href = "/";
-    }
+  const fail = (message: string) => {
+    setInfo("");
+    setError(message);
+  };
+
+  const withCredentials = (action: (email: string, password: string) => Promise<string | void>) => {
+    if (!email || !password) return fail("Preencha seu e-mail e senha.");
+    if (!validateEmail(email.trim())) return fail("Digite um e-mail válido.");
+    void run(() => action(email.trim(), password));
   };
 
   const handleSignIn = () => {
-    if (!email || !password) {
-      setInfo("");
-      setError("Preencha seu e-mail e senha.");
-      return;
-    }
-    if (!validateEmail(email)) {
-      setInfo("");
-      setError("Digite um e-mail válido.");
-      return;
-    }
-    setError("");
-    setInfo("");
-    completeAuth("email", email.trim());
+    if (!recovering) return withCredentials(onSignIn);
+    if (!password) return fail("Digite a nova senha.");
+    void run(() => onUpdatePassword(password));
   };
+
+  const handleReset = () => {
+    if (!validateEmail(email.trim())) return fail("Digite seu e-mail no campo acima.");
+    void run(() => onReset(email.trim()));
+  };
+
+  const shownInfo = info || (recovering ? "Digite a nova senha em Password e toque em Sign in." : "");
 
   return (
     <div className="relative z-10 w-full max-w-sm rounded-3xl bg-gradient-to-r from-[#ffffff10] to-[#121212]/90 backdrop-blur-md shadow-2xl border border-white/10 p-8 flex flex-col items-center">
@@ -107,10 +116,7 @@ const SignIn1 = ({ title = "Wave.", onSuccess }: SignIn1Props) => {
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => {
-                setError("");
-                setInfo("Recuperação de senha pronta para ligar ao Supabase.");
-              }}
+              onClick={handleReset}
               className="text-xs text-gray-400 hover:text-white transition"
             >
               Esqueci minha senha
@@ -120,8 +126,8 @@ const SignIn1 = ({ title = "Wave.", onSuccess }: SignIn1Props) => {
           {error && (
             <div className="text-xs text-red-400 text-left">{error}</div>
           )}
-          {info && (
-            <div className="text-xs text-emerald-300 text-left">{info}</div>
+          {shownInfo && (
+            <div className="text-xs text-emerald-300 text-left">{shownInfo}</div>
           )}
         </div>
 
@@ -139,7 +145,7 @@ const SignIn1 = ({ title = "Wave.", onSuccess }: SignIn1Props) => {
           {/* Google Sign In */}
           <button
             type="button"
-            onClick={() => completeAuth("google")}
+            onClick={() => void run(onGoogle)}
             className="w-full flex items-center justify-center gap-2 bg-gradient-to-b from-[#232526] to-[#2d2e30] rounded-full px-5 py-3 font-medium text-white shadow hover:brightness-110 transition text-sm"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
@@ -166,7 +172,7 @@ const SignIn1 = ({ title = "Wave.", onSuccess }: SignIn1Props) => {
           {/* Guest Button */}
           <button
             type="button"
-            onClick={() => completeAuth("guest")}
+            onClick={() => void run(onGuest)}
             className="w-full text-center text-xs text-white/60 hover:text-white transition py-1.5"
           >
             Entrar sem login (temporário)
@@ -177,10 +183,7 @@ const SignIn1 = ({ title = "Wave.", onSuccess }: SignIn1Props) => {
               Não tem uma conta?{" "}
               <button
                 type="button"
-                onClick={() => {
-                  setError("");
-                  setInfo("Cadastro por e-mail pronto para ligar ao Supabase.");
-                }}
+                onClick={() => withCredentials(onSignUp)}
                 className="underline text-white/80 hover:text-white"
               >
                 Criar conta

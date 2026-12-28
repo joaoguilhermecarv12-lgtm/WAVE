@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 export type CatalogArtist = { id: number; name: string; picture: string; link: string };
 export type CatalogAlbum = { id: number; title: string; cover: string; artist: CatalogArtist | null; link: string; releaseDate: string };
-export type CatalogTrack = { id: number; title: string; duration: number; artist: CatalogArtist | null; album: CatalogAlbum | null; link: string };
+export type CatalogTrack = { id: number; title: string; duration: number; artist: CatalogArtist | null; album: CatalogAlbum | null; link: string; preview?: string };
 export type Catalog = { tracks: CatalogTrack[]; albums: CatalogAlbum[]; artists: CatalogArtist[] };
 export type CatalogDetail = { item: CatalogTrack | CatalogAlbum | CatalogArtist; tracks: CatalogTrack[]; albums: CatalogAlbum[] };
 export type Lyrics = { plainLyrics: string | null; syncedLyrics: string | null };

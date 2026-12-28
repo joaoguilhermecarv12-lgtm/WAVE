@@ -1,13 +1,17 @@
 import { useState, type FormEvent } from "react";
 import { Dialog } from "./Dialogs";
+import { useAuth } from "@/auth/AuthProvider";
 
 export function CommunityDialog({ close }: { close: () => void }) {
   const [tab, setTab] = useState<"youtube" | "upload">("youtube");
   const [title, setTitle] = useState(""), [artist, setArtist] = useState(""), [name, setName] = useState("");
   const [link, setLink] = useState(""), [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const { user } = useAuth();
   async function submit(e: FormEvent) {
-    e.preventDefault(); setError(""); setBusy(true);
+    e.preventDefault(); setError("");
+    if (!user) { setError("Entre em uma conta para publicar."); return; }
+    setBusy(true);
     try {
       let audio = "";
       if (tab === "upload") {

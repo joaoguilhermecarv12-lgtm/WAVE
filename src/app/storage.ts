@@ -44,7 +44,15 @@ export async function loadLibrary(): Promise<Library> {
   const saved = await read<Library>("state", "library");
   return saved ? { ...emptyLibrary, ...saved } : { ...emptyLibrary };
 }
-export const saveLibrary = (library: Library) => write("state", "library", library);
+// Com conta, playlists e favoritos ficam em uma chave própria; os do visitante não mudam.
+type AccountCache = { data: Pick<Library, "playlists" | "favorites" | "savedAlbums" | "followedArtists">; base: AccountCache["data"] };
+export const readAccountCache = (userId: string) => read<AccountCache>("state", `account:${userId}`);
+export const writeAccountCache = (userId: string, cache: AccountCache) => write("state", `account:${userId}`, cache);
+export async function saveLibrary(library: Library, userId?: string) {
+  if (!userId) return write("state", "library", library);
+  const device = await loadLibrary();
+  return write("state", "library", { ...device, tracks: library.tracks, history: library.history });
+}
 export const saveAudio = (id: string, blob: Blob) => write("audio", id, blob);
 export const localAudio: AudioSource = {
   async getAudio(id) {

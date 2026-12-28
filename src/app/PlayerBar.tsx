@@ -35,9 +35,9 @@ function Favorite() {
   }))}><Heart size={19} fill={on ? "currentColor" : "none"} /></button>;
 }
 function QueueList() {
-  const p = usePlayer(); const { library } = useLibrary();
+  const p = usePlayer();
   return p.queue.length ? <div className="queue-list">{p.queue.map((id, i) => {
-    const t = library.tracks.find(x => x.id === id);
+    const t = p.getTrack(id);
     return t && <div key={`${id}-${i}`} className={id === p.current?.id ? "queue-current" : ""}>
       <button onClick={() => p.play(id, p.queue)}>{t.title}<small>{t.artist}</small></button>
       <button aria-label="Remover da fila" onClick={() => p.removeQueue(i)}><X size={16} /></button>
@@ -70,7 +70,8 @@ export function PlayerBar() {
           <h3><ListMusic size={18} /> Fila de reprodução</h3>
           <QueueList />
           <button className="aura-pill lyrics-toggle" aria-expanded={showLyrics} onClick={() => setShowLyrics(!showLyrics)}><MicVocal size={15} /> Letras</button>
-          {showLyrics && <section className="lyrics-panel"><LyricsPanel lyrics={lyrics} position={p.position} /></section>}
+          {showLyrics && <section className="lyrics-panel"><LyricsPanel position={p.position} lyrics={p.current.preview && lyrics.data ?
+            { ...lyrics, data: { ...lyrics.data, syncedLyrics: null, plainLyrics: lyrics.data.plainLyrics || lyrics.data.syncedLyrics?.replace(/\[[\d:.]+\]/g, "") || null } } : lyrics} /></section>}
         </div>
       </div></>}
       {!p.current && <><p className="muted">Selecione uma música para abrir o player.</p>

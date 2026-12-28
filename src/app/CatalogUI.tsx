@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Disc3, Music2, UserRound } from "lucide-react";
+import { Disc3, Music2, Play, UserRound } from "lucide-react";
+import { usePlayer } from "./PlayerProvider";
+import { toExternalTrack } from "../services/externalAudio";
 import {
   getDetail, useCatalogSearch, useChart, type CatalogAlbum, type CatalogArtist, type CatalogKind, type CatalogTrack,
 } from "../services/musicApi";
@@ -8,7 +10,6 @@ import { SectionTitle } from "./Media";
 import { time } from "./types";
 
 const catalogPath = (kind: CatalogKind, id: number) => `/catalog/${kind}/${id}`;
-const deezerLink = (kind: CatalogKind, id: number) => `https://www.deezer.com/${kind}/${id}`;
 function CatalogCard({ kind, id, cover, title, subtitle }: { kind: CatalogKind; id: number; cover: string; title: string; subtitle: string }) {
   return <button className="media-card" onClick={() => go(catalogPath(kind, id))}>
     <span className={`media-cover ${kind === "artist" ? "artist-cover" : ""}`}>
@@ -57,6 +58,7 @@ export function CatalogDetailPage({ path }: { path: string }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof getDetail>>>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const player = usePlayer();
   useEffect(() => {
     if (!["track", "album", "artist"].includes(kind) || !/^\d+$/.test(rawId || "")) { setFailed(true); return; }
     const controller = new AbortController();
@@ -72,11 +74,10 @@ export function CatalogDetailPage({ path }: { path: string }) {
   return <div className="page-content">
     <section className="catalog-detail">
       {cover ? <img src={cover} alt="" /> : <span className="cover-placeholder"><Music2 /></span>}
-      <div><span className="eyebrow">Deezer · {kind === "track" ? "Música" : kind === "album" ? "Álbum" : "Artista"}</span>
+      <div>{kind !== "track" && <span className="eyebrow">Deezer · {kind === "album" ? "Álbum" : "Artista"}</span>}
         <h2>{title}</h2>
         {"artist" in item && item.artist && <p>{item.artist.name}</p>}
-        {kind === "track" && <p>Reprodução externa indisponível neste player. Você pode importar um arquivo local.</p>}
-        <a className="aura-pill" href={deezerLink(kind, Number(rawId))} target="_blank" rel="noreferrer">Abrir no Deezer <ArrowUpRight size={15} /></a>
+        {kind === "track" && "title" in item && "duration" in item && <button className="aura-pill" onClick={() => player.playExternal(toExternalTrack(item))}><Play size={15} /> Reproduzir</button>}
       </div>
     </section>
     {data.tracks.length > 0 && <section><SectionTitle title="Músicas" /><div className="catalog-track-list">{data.tracks.map(t =>

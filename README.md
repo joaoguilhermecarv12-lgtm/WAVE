@@ -25,27 +25,26 @@ Em **Músicas**, abra o menu de ações de uma faixa para editar título, artist
 
 As imagens editoriais em `public/artwork` e `public/aura-editorial` vêm do export Stitch fornecido. Elas não representam arquivos de áudio disponíveis para reprodução. A biblioteca começa vazia.
 
-## Catálogo Deezer e letras LRCLIB
+## Variáveis de ambiente
 
-A página inicial e a pesquisa consultam o catálogo público do Deezer por `/api/deezer`. O painel de letras consulta `/api/lyrics` em segundo plano para a faixa local atual. Letras sincronizadas acompanham a posição da reprodução quando disponíveis.
+| Variável | Onde é usada |
+| --- | --- |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Front-end: login e sincronização |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Servidor: `/api/tracks` e `/api/upload` |
+| `EXTERNAL_AUDIO_API_URL` | Servidor, opcional: fonte de áudio autorizada |
 
-As rotas funcionam no servidor de desenvolvimento e no preview do Vite. Na Vercel, os arquivos de `api/` são executados como funções. As respostas bem-sucedidas usam cache de uma hora. Nenhuma chave é necessária.
+Nunca use `service_role` no front-end. Na Vercel, cadastre as variáveis e gere um novo deploy.
 
-O catálogo externo oferece detalhes e links para o Deezer. A reprodução de prévias externas não está integrada. Os arquivos importados continuam sendo reproduzidos localmente pelo player existente.
+## Autenticação e dados
 
-```bash
-npm test
-npm run build
-```
+Login, cadastro, recuperação de senha e Google usam o Supabase Auth. No painel do Supabase, libere `<origem>/app` e `<origem>/login` nas Redirect URLs e ative o provedor Google, se for usar.
 
-## Estado atual do login e dos dados
+Playlists e favoritos da conta são gravados em `wave_playlists` e `wave_favorites`, com cópia local por usuário. Os arquivos de áudio ficam somente no IndexedDB do aparelho. O modo visitante é local e não publica faixas. Os dados do visitante não são copiados para a conta. Ainda não há botão de sair; entrar como visitante encerra a sessão.
 
-O login fornecido contém navegação local de demonstração. Não há backend de autenticação, cadastro ou recuperação conectado no projeto recebido. Os dados da biblioteca são locais ao navegador e compartilhados nesse perfil de navegador. Não há sincronização entre dispositivos nem isolamento entre contas. Para disponibilizar contas reais, será necessário integrar um provedor de identidade e uma persistência por usuário em um serviço apropriado.
+## Áudio externo
 
-O arquivo `vercel.json` prioriza as funções e arquivos existentes antes da regra de navegação SPA.
+Faixas do Deezer tocam a prévia (`preview`) no player. A letra de prévias aparece sem sincronização.
 
-## Persistência de dados no Supabase
+Para usar outra fonte, com direito de distribuição, defina `EXTERNAL_AUDIO_API_URL`. O servidor chama `GET <base>/tracks/<id-do-deezer>` e espera `{ "audioUrl": "https://..." }`. Sem resposta válida, toca a prévia.
 
-`src/lib/wavePersistence.ts` fornece operações de leitura e gravação para `wave_profiles`, `wave_playlists` e `wave_favorites`. A fábrica recebe a URL base REST e uma função `fetch` configurada pelo aplicativo.
-
-O serviço ainda não está conectado à sessão nem à interface. Sem um cliente de dados com sessão disponível, a sincronização de contas não ocorre. A biblioteca e os arquivos de áudio continuam no IndexedDB. Prévias externas do Deezer não são reproduzidas pelo player.
+Não aponte essa variável para serviços que extraem áudio do YouTube ou de outras plataformas sem autorização.

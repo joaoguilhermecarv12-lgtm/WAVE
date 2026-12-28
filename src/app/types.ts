@@ -9,6 +9,7 @@ export type Track = {
   duration: number;
   cover: string;
   addedAt: number;
+  preview?: boolean;
 };
 export type Playlist = {
   id: string;
