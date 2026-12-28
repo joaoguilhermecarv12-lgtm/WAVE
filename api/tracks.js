@@ -1,5 +1,6 @@
 import { json } from "../server/http.js";
 import { readBody, youtubeId } from "../server/body.js";
+import { requireUser } from "../server/require-user.js";
 
 const columns = "id,title,artist,album,duration,cover_url,source_type,youtube_id,audio_url,posted_by,created_at";
 export default async function tracks(req, res) {
@@ -10,6 +11,8 @@ export default async function tracks(req, res) {
     const origin = new URL(base).origin, url = new URL("/rest/v1/wave_tracks", origin);
     const headers = { apikey: key, Accept: "application/json" };
     if (req.method === "POST") {
+      const user = await requireUser(req, res, origin, key);
+      if (!user) return;
       let body;
       try { body = JSON.parse((await readBody(req, 8192)).toString()); } catch { return json(res, 400, { error: "Dados inválidos." }); }
       const title = String(body.title || "").trim().slice(0, 160), artist = String(body.artist || "").trim().slice(0, 160);
@@ -25,7 +28,7 @@ export default async function tracks(req, res) {
         source_type: kind, youtube_id: id, audio_url: audio, cover_url: id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : "",
         posted_by: String(body.posted_by || "Anônimo").trim().slice(0, 80) || "Anônimo" };
       url.searchParams.set("select", columns);
-      const response = await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json", Prefer: "return=representation" }, body: JSON.stringify(row), signal: AbortSignal.timeout(10000) });
+      const response = await fetch(url, { method: "POST", headers: { ...headers, Authorization: `Bearer ${user.token}`, "Content-Type": "application/json", Prefer: "return=representation" }, body: JSON.stringify(row), signal: AbortSignal.timeout(10000) });
       if (!response.ok) throw new Error("Publicação indisponível");
       return json(res, 201, (await response.json())[0]);
     }

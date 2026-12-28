@@ -7,20 +7,21 @@ export function CommunityDialog({ close }: { close: () => void }) {
   const [title, setTitle] = useState(""), [artist, setArtist] = useState(""), [name, setName] = useState("");
   const [link, setLink] = useState(""), [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const { user } = useAuth();
+  const { user, session } = useAuth();
   async function submit(e: FormEvent) {
     e.preventDefault(); setError("");
-    if (!user) { setError("Entre em uma conta para publicar."); return; }
+    if (!user || !session) { setError("Entre em uma conta para publicar."); return; }
     setBusy(true);
+    const authorization = `Bearer ${session.access_token}`;
     try {
       let audio = "";
       if (tab === "upload") {
         if (!file || file.size > 4 * 1024 * 1024) throw new Error("Selecione um MP3 de até 4 MB.");
-        const upload = await fetch("/api/upload", { method: "POST", headers: { "Content-Type": "audio/mpeg" }, body: file });
+        const upload = await fetch("/api/upload", { method: "POST", headers: { "Content-Type": "audio/mpeg", Authorization: authorization }, body: file });
         if (!upload.ok) throw new Error("Não foi possível enviar o MP3.");
         audio = (await upload.json()).audio_url;
       }
-      const response = await fetch("/api/tracks", { method: "POST", headers: { "Content-Type": "application/json" },
+      const response = await fetch("/api/tracks", { method: "POST", headers: { "Content-Type": "application/json", Authorization: authorization },
         body: JSON.stringify({ title, artist, posted_by: name, source_type: tab, youtube_url: link, audio_url: audio }) });
       if (!response.ok) throw new Error("Não foi possível publicar a faixa.");
       window.dispatchEvent(new Event("wave-community-updated")); close();

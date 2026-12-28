@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   AudioLines, Clock3, Compass, Disc3, Expand, Heart, Home, LibraryBig, ListMusic,
-  ListVideo, Mic2, Music2, Plus, Radio, Search,
+  ListVideo, LogOut, Mic2, Music2, Plus, Radio, Search,
 } from "lucide-react";
 import { AlbumsPage, ArtistsPage, ExplorePage, HomePage, LibraryPage, PlaylistsPage, RadioPage, RecentPage, SearchPage, TracksPage } from "./Pages";
 import { DetailPage } from "./DetailPage";
@@ -11,6 +11,7 @@ import { usePlayer } from "./PlayerProvider";
 import { useUI } from "./UIProvider";
 import { CatalogDetailPage, CatalogSearchBox } from "./CatalogUI";
 import { detailPath, go, usePath } from "./navigation";
+import { useAuth } from "@/auth/AuthProvider";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-600.css";
@@ -47,6 +48,8 @@ export function Shell() {
   const { library } = useLibrary();
   const player = usePlayer();
   const ui = useUI();
+  const { user, signOut } = useAuth();
+  const leave = () => void signOut().then(() => window.location.assign("/login"));
   const scroll = useRef<HTMLElement>(null);
   const tab = activeTab(path);
   useEffect(() => { scroll.current?.scrollTo(0, 0); }, [path]);
@@ -105,6 +108,7 @@ export function Shell() {
         <div className="nav-divider" /><span className="side-caption">Mais</span>
         <button className="nav-item" onClick={() => go("/radio")}><Radio size={16} />Rádio</button>
         <button className="nav-item" onClick={() => go("/tracks")}><Music2 size={16} />Músicas</button>
+        {user && <button className="nav-item" onClick={leave}><LogOut size={16} />Sair</button>}
       </nav>
       <button className="side-profile" onClick={() => window.location.assign("/login")}>
         <span className="aura-mark">W</span><span><strong>Ouvinte Wave.</strong><small>Biblioteca local</small></span>
@@ -119,7 +123,7 @@ export function Shell() {
         <button className="aura-pill" onClick={() => player.setExpanded(true)}><Expand size={15} /> <span>Player imersivo</span></button>
         <button className="aura-pill" onClick={() => setQueueOpen(true)}><ListVideo size={16} /> <span>Fila</span></button>
       </div>
-      <div className="mobile-brand"><button className="mobile-add-track" aria-label="Adicionar música" onClick={ui.community}><Plus size={16} /> Adicionar</button><span className="aura-mark">W</span></div>
+      <div className="mobile-brand"><button className="mobile-add-track" aria-label="Adicionar música" onClick={ui.community}><Plus size={16} /> Adicionar</button>{user && <button className="mobile-add-track" aria-label="Sair da conta" onClick={leave}><LogOut size={14} /></button>}<span className="aura-mark">W</span></div>
     </header>
     <main className={`wave-main ${path === "/app" ? "wave-main--home" : ""}`} ref={scroll}>
       <div className="page-enter" key={path}>{pages[path] || (path.startsWith("/catalog/") ? <CatalogDetailPage path={path} /> : <DetailPage path={path} />)}</div>

@@ -39,7 +39,9 @@ Nunca use `service_role` no front-end. Na Vercel, cadastre as variáveis e gere 
 
 Login, cadastro, recuperação de senha e Google usam o Supabase Auth. No painel do Supabase, libere `<origem>/app` e `<origem>/login` nas Redirect URLs e ative o provedor Google, se for usar.
 
-Playlists e favoritos da conta são gravados em `wave_playlists` e `wave_favorites`, com cópia local por usuário. Os arquivos de áudio ficam somente no IndexedDB do aparelho. O modo visitante é local e não publica faixas. Os dados do visitante não são copiados para a conta. Ainda não há botão de sair; entrar como visitante encerra a sessão.
+Playlists e favoritos da conta são gravados em `wave_playlists` e `wave_favorites`, com cópia local por usuário. Os arquivos de áudio ficam somente no IndexedDB do aparelho. O modo visitante é local e não publica faixas. Os dados do visitante não são copiados para a conta. O botão **Sair** aparece somente com uma conta conectada.
+
+`POST /api/tracks` e `POST /api/upload` exigem `Authorization: Bearer <token>`. Rode `supabase/wave-write-policies.sql` no SQL Editor para bloquear também a escrita direta com a chave anon.
 
 ## Áudio externo
 
