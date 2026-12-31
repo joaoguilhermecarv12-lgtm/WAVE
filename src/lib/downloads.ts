@@ -47,13 +47,33 @@ export async function downloadTrackOffline(
       return { ok: true };
     }
 
+    // Upload da comunidade hospedado no Supabase Storage (URL pública MP3).
+    if (track.id.startsWith("supabase:")) {
+      const targetId = track.id.slice(9);
+      const listRes = await fetch("/api/tracks").then(r => r.ok ? r.json() : []).catch(() => []);
+      const row = Array.isArray(listRes) ? listRes.find((r: { id?: string; source_type?: string; audio_url?: string }) =>
+        r.id === targetId && r.source_type === "upload" && typeof r.audio_url === "string" && r.audio_url.startsWith("https://")
+      ) : null;
+      if (!row?.audio_url) {
+        return { ok: false, reason: "Arquivo de áudio não disponível para download." };
+      }
+      const audioRes = await fetch(row.audio_url);
+      if (!audioRes.ok) return { ok: false, reason: "Falha ao baixar o arquivo do servidor." };
+      const blob = await audioRes.blob();
+      await saveAudio(track.id, blob);
+      const list = listDownloads(userId).filter(t => t.id !== track.id);
+      list.unshift({ ...track, downloadedAt: Date.now(), sizeBytes: blob.size || 0 });
+      saveDownloadsList(userId, list);
+      return { ok: true };
+    }
+
     // Faixa externa com URL direta autorizada (EXTERNAL_AUDIO_API_URL).
     if (track.id.startsWith("deezer:")) {
       const res = await fetch(`/api/external-audio?id=${encodeURIComponent(track.id.slice(7))}`);
       const data = res.ok ? await res.json().catch(() => null) : null;
       const audioUrl = data?.audioUrl;
       if (!audioUrl) {
-        return { ok: false, reason: "Download indisponível: nenhuma URL direta autorizada configurada." };
+        return { ok: false, reason: "Download indisponível: configure EXTERNAL_AUDIO_API_URL com áudio direto autorizado." };
       }
       const audioRes = await fetch(audioUrl);
       if (!audioRes.ok) return { ok: false, reason: "Falha ao baixar o arquivo de áudio." };

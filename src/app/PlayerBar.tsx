@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Heart, ListMusic, MicVocal, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Download, Heart, ListMusic, Loader2, MicVocal, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from "lucide-react";
 import { Dialog } from "./Dialogs";
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
 import { useUI } from "./UIProvider";
+import { useAuth } from "@/auth/AuthProvider";
+import { downloadTrackOffline, isDownloaded, removeDownload } from "@/lib/downloads";
 import { loadSettings } from "./settings";
 import { time } from "./types";
 import { LyricsPanel, useTrackLyrics } from "./PlayerLyrics";
@@ -46,6 +48,52 @@ function Volume() {
   return <div className="volume"><button aria-label={p.volume ? "Silenciar" : "Ativar som"} onClick={toggleMute}>{p.volume ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
     <input type="range" min="0" max="1" step=".01" value={p.volume} onChange={e => { const v = Number(e.target.value); if (v > 0) prev.current = v; p.setVolume(v); }} aria-label="Volume" /></div>;
 }
+function DownloadCurrent() {
+  const { notify } = useLibrary();
+  const { current } = usePlayer();
+  const { user } = useAuth();
+  const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
+  useEffect(() => {
+    if (!current) { setState("idle"); return; }
+    const sync = () => setState(isDownloaded(user?.id, current.id) ? "done" : "idle");
+    sync();
+    window.addEventListener("wave-downloads-updated", sync);
+    return () => window.removeEventListener("wave-downloads-updated", sync);
+  }, [current?.id, user?.id]);
+  if (!current) return null;
+  const handle = async () => {
+    if (state === "loading") return;
+    if (state === "done") {
+      await removeDownload(user?.id, current.id);
+      setState("idle");
+      notify("Download removido.");
+      return;
+    }
+    setState("loading");
+    const res = await downloadTrackOffline(user?.id, current);
+    if (res.ok) {
+      setState("done");
+      notify(`"${current.title}" salva para ouvir offline.`);
+    } else {
+      setState("error");
+      notify(res.reason || "Download indisponível para esta faixa.");
+      window.setTimeout(() => setState(isDownloaded(user?.id, current.id) ? "done" : "idle"), 2000);
+    }
+  };
+  const label = state === "done" ? "Remover download offline" : state === "loading" ? "Baixando…" : "Baixar offline";
+  return (
+    <button
+      type="button"
+      className={`round-icon ${state === "done" ? "is-on" : ""}`}
+      aria-label={label}
+      title={label}
+      disabled={state === "loading"}
+      onClick={() => void handle()}
+    >
+      {state === "loading" ? <Loader2 size={17} className="animate-spin" /> : state === "done" ? <Check size={17} /> : <Download size={17} />}
+    </button>
+  );
+}
 function Favorite() {
   const { library, update } = useLibrary(); const { current } = usePlayer();
   if (!current) return null;
@@ -80,6 +128,7 @@ export function PlayerBar() {
         {p.current ? <button className="now-open" onClick={() => p.setExpanded(true)} aria-label="Expandir player"><img src={p.current.cover} alt="" /><span><strong>{p.current.title}</strong><small>{p.current.artist}</small></span></button> :
           <button className="now-open" onClick={ui.importFiles}><span className="empty-cover"><ListMusic size={23} /></span><span><strong>Nada tocando</strong><small>Importar músicas</small></span></button>}
         <Favorite />
+        <DownloadCurrent />
       </div>
       <div className="player-center"><PlaybackControls /><Progress /></div>
       <div className="player-right">
@@ -100,7 +149,7 @@ export function PlayerBar() {
             <p>{p.current.artist}</p>
           </div>
           <Progress /><PlaybackControls />
-          <div className="expanded-extras"><Volume /><Favorite /></div>
+          <div className="expanded-extras"><Volume /><div style={{ display: "flex", gap: 4 }}><Favorite /><DownloadCurrent /></div></div>
         </div>
         <div className="expanded-info">
           <div className="tabs expanded-tabs" role="tablist" aria-label="Painel do player">
