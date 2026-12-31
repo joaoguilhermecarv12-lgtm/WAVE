@@ -35,6 +35,7 @@ function createWindow() {
     height: 820,
     autoHideMenuBar: true,
     title: 'Wave.',
+    icon: path.join(__dirname, 'icon.ico'),
     backgroundColor: '#0a0a0c',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -82,6 +83,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('open-url', (event, target) => { event.preventDefault(); handleCallback(target); });
 
   app.whenReady().then(() => {
+    if (process.platform === 'win32') app.setAppUserModelId('app.wave.desktop');
     registerProtocol();
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     ipcMain.handle('wave:open-oauth', (event, target) => {

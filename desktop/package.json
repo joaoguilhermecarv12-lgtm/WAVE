@@ -27,6 +27,7 @@
       "main.js",
       "preload.js",
       "security.js",
+      "icon.ico",
       "package.json"
     ],
     "publish": [
@@ -37,13 +38,21 @@
       }
     ],
     "win": {
+      "icon": "icon.ico",
       "target": [
         "nsis"
       ]
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Wave.",
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
+      "installerHeaderIcon": "icon.ico"
     }
   },
   "devDependencies": {
