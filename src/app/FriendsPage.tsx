@@ -127,14 +127,14 @@ export function FriendsPage() {
             const isFollowing = followingIds.has(p.id);
             const label = p.display_name || p.username || "Ouvinte Wave.";
             return (
-              <div className="community-row" key={p.id}>
-                <span className="aura-mark" style={{ overflow: "hidden" }}>
-                  {p.avatar_url ? <img src={p.avatar_url} alt={label} style={{ width: "100%", height: "100%", borderRadius: "50%" }} /> : <UserRound size={16} />}
-                </span>
-                <span>
+              <div className="friend-row" key={p.id}>
+                <div className="friend-avatar">
+                  {p.avatar_url ? <img src={p.avatar_url} alt={label} /> : <UserRound size={18} />}
+                </div>
+                <div className="friend-info">
                   <strong>{label}</strong>
                   <small>{p.username ? `@${p.username}` : "Perfil Wave."}</small>
-                </span>
+                </div>
                 <button
                   type="button"
                   className={isFollowing ? "wave-secondary" : "wave-primary"}
