@@ -99,12 +99,73 @@
 @media (prefers-reduced-motion: reduce) { .wave-root .search-suggestions { animation: none; } }
 
 .lyrics-panel { min-width: 0; }
-.lyrics-text { max-height: min(360px, 45dvh); overscroll-behavior: contain; }
-.synced-lyrics p { padding: 6px 8px; font-size: clamp(15px, 1.5vw, 20px); font-weight: 600; line-height: 1.4; opacity: .58; transition: opacity .2s, color .2s; }
-.synced-lyrics .lyric-past { opacity: .4; }
-.synced-lyrics .lyric-next { opacity: .78; }
-.synced-lyrics .lyric-active { opacity: 1; color: var(--ink); font-weight: 700; }
-@media (prefers-reduced-motion: reduce) { .synced-lyrics p { transition: none; } }
+.lyrics-text { max-height: min(420px, 54dvh); overscroll-behavior: contain; }
+.apple-lyrics { display: flex; flex-direction: column; gap: 6px; padding: 18px 8px 36vh; mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 84%, transparent); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 84%, transparent); }
+.wave-root .apple-lyrics .lyric-line {
+  display: block; width: 100%; text-align: left; padding: 7px 10px; border-radius: 12px;
+  font-size: clamp(16px, 1.8vw, 23px); font-weight: 650; line-height: 1.32; letter-spacing: -.025em;
+  color: var(--ink); transform-origin: left center;
+  transition: opacity .28s ease, transform .28s ease, filter .28s ease, text-shadow .28s ease, background .18s ease;
+}
+.wave-root .apple-lyrics .lyric-line:hover { background: #ffffff0e; opacity: .96; filter: blur(0); }
+.wave-root .apple-lyrics .lyric-past { opacity: .38; filter: blur(.6px); transform: scale(.96); }
+.wave-root .apple-lyrics .lyric-near { opacity: .66; filter: blur(.2px); transform: scale(.985); }
+.wave-root .apple-lyrics .lyric-far { opacity: .32; filter: blur(.9px); transform: scale(.95); }
+.wave-root .apple-lyrics .lyric-active {
+  opacity: 1; filter: blur(0); transform: scale(1.03);
+  color: #fff; font-weight: 750;
+  text-shadow: 0 0 22px #ffffff55;
+}
+@media (prefers-reduced-motion: reduce) { .wave-root .apple-lyrics .lyric-line { transition: none; filter: none; } }
+
+/* Hidden official YouTube IFrame player container */
+.yt-player-host { position: fixed; width: 1px; height: 1px; right: 0; bottom: 0; opacity: 0.001; pointer-events: none; overflow: hidden; }
+
+/* Expanded player layout with Letras / Fila tabs */
+.expanded-left { display: flex; flex-direction: column; min-width: 0; }
+.expanded-meta { margin-top: 14px; }
+.expanded-meta h2 { font-size: clamp(22px, 2.5vw, 34px); letter-spacing: -.045em; line-height: 1.12; margin: 4px 0; }
+.expanded-meta p { color: var(--muted); }
+.expanded-tabs { margin-top: 0; margin-bottom: 12px; }
+.expanded-tabs button { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Smart search: featured artist & lyrics hits */
+.featured-artist-glass { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-radius: 20px; position: relative; }
+.featured-artist-main { display: flex; align-items: center; gap: 14px; text-align: left; min-width: 0; flex: 1; }
+.featured-artist-main img, .featured-artist-main .cover-placeholder { width: 64px; height: 64px; border-radius: 50%; flex-shrink: 0; object-fit: cover; border: 1px solid #ffffff28; }
+.featured-artist-main span:last-child { display: grid; gap: 2px; min-width: 0; }
+.featured-artist-main strong { font-size: clamp(18px, 2vw, 24px); letter-spacing: -.035em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.featured-artist-main small { color: var(--muted); font-size: 12px; }
+.lyrics-search-list { display: grid; gap: 8px; }
+.lyrics-search-hit { display: flex; align-items: flex-start; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); transition: background .18s; }
+.lyrics-search-hit:hover { background: var(--raised); }
+.lyrics-hit-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #ffffff10; color: var(--ink); flex-shrink: 0; margin-top: 2px; }
+.lyrics-search-hit span:last-child { display: grid; gap: 2px; min-width: 0; }
+.lyrics-search-hit strong { font-size: 14px; font-weight: 600; }
+.lyrics-search-hit small { font-size: 12px; color: var(--muted); }
+.lyrics-search-hit em { font-size: 12px; color: #c7d2de; font-style: italic; margin-top: 2px; }
+
+/* Profile view */
+.profile-card { position: relative; border-radius: 24px; padding: clamp(18px, 3vw, 28px); display: grid; gap: 22px; }
+.profile-header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.profile-avatar { width: 68px; height: 68px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #ffffff14; border: 1px solid #ffffff28; font-size: 26px; font-weight: 700; flex-shrink: 0; }
+.profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-identity { flex: 1; min-width: 180px; }
+.profile-identity h2 { font-size: clamp(20px, 2.2vw, 26px); letter-spacing: -.04em; margin: 0 0 4px; }
+.profile-identity p { color: var(--muted); font-size: 13px; margin: 0; }
+.profile-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.profile-stat { display: grid; justify-items: start; gap: 4px; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: #ffffff08; text-align: left; transition: background .18s; }
+.profile-stat:hover { background: #ffffff12; }
+.profile-stat strong { font-size: 22px; letter-spacing: -.04em; }
+.profile-stat span { color: var(--muted); font-size: 12px; }
+.profile-form { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.profile-form label { display: grid; gap: 6px; flex: 1; min-width: 220px; font-size: 13px; color: var(--muted); }
+.profile-form input { width: 100%; padding: 10px 13px; border-radius: 12px; border: 1px solid var(--line); background: #0c0c10aa; color: var(--ink); }
+@media (max-width: 600px) {
+  .profile-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .profile-stat { padding: 11px; }
+  .featured-artist-glass { flex-direction: column; align-items: stretch; }
+}
 
 .community-form { display: grid; gap: 14px; }
 .community-form label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }

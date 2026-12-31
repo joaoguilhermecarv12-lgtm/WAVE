@@ -14,16 +14,21 @@ export function searchScore(query: string, ...fields: string[]) {
   const q = normalizeSearch(query);
   if (!q) return Infinity;
   let best = Infinity;
-  for (const field of fields) {
+  for (let idx = 0; idx < fields.length; idx++) {
+    const field = fields[idx];
     const text = normalizeSearch(field);
-    if (text === q) best = Math.min(best, 0);
-    else if (text.startsWith(q)) best = Math.min(best, 1);
-    else if (text.includes(q)) best = Math.min(best, 2);
+    if (!text) continue;
+    // Slight tie-breaker favoring earlier fields (e.g. exact track title over album).
+    const bias = idx * 0.05;
+    if (text === q) best = Math.min(best, 0 + bias);
+    else if (text.startsWith(q)) best = Math.min(best, 1 + bias);
+    else if (text.split(/\s+/).some(w => w === q)) best = Math.min(best, 1.5 + bias);
+    else if (text.includes(q)) best = Math.min(best, 2 + bias);
     else if (q.length >= 4 && q.length <= 40) {
       for (const word of text.split(/\s+/)) {
         if (Math.abs(word.length - q.length) <= 2) {
           const d = distance(q, word);
-          if (d <= (q.length > 7 ? 2 : 1)) best = Math.min(best, 3 + d);
+          if (d <= (q.length > 7 ? 2 : 1)) best = Math.min(best, 3 + d + bias);
         }
       }
     }

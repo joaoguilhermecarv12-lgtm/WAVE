@@ -29,9 +29,9 @@ export function activeLyric(lines: LrcLine[], position: number) {
   }
   return low - 1;
 }
-const SyncedLines = memo(function SyncedLines({ lines, active }: { lines: LrcLine[]; active: number }) {
+const SyncedLines = memo(function SyncedLines({ lines, active, onSeek }: { lines: LrcLine[]; active: number; onSeek?: (seconds: number) => void }) {
   const panel = useRef<HTMLDivElement>(null);
-  const current = useRef<HTMLParagraphElement>(null);
+  const current = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const box = panel.current, line = current.current;
     if (!box || !line) return;
@@ -39,16 +39,30 @@ const SyncedLines = memo(function SyncedLines({ lines, active }: { lines: LrcLin
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     box.scrollTo({ top: Math.max(0, top), behavior: reduced ? "auto" : "smooth" });
   }, [active]);
-  return <div className="lyrics-text synced-lyrics" ref={panel} tabIndex={0} aria-label="Letra sincronizada">
-    {lines.map((line, i) => <p key={`${line.at}-${i}`} ref={i === active ? current : undefined}
-      className={i === active ? "lyric-active" : i === active + 1 ? "lyric-next" : i < active ? "lyric-past" : ""}>{line.text || " "}</p>)}
+  return <div className="lyrics-text synced-lyrics apple-lyrics" ref={panel} tabIndex={0} aria-label="Letra sincronizada">
+    {lines.map((line, i) => {
+      const dist = active < 0 ? i : Math.abs(i - active);
+      const cls = i === active ? "lyric-active"
+        : i < active ? (dist === 1 ? "lyric-past lyric-near" : "lyric-past lyric-far")
+        : dist === 1 ? "lyric-next lyric-near" : "lyric-far";
+      return <button
+        key={`${line.at}-${i}`}
+        type="button"
+        ref={i === active ? current : undefined}
+        className={`lyric-line ${cls}`}
+        onClick={() => onSeek?.(line.at)}
+        aria-current={i === active ? "true" : undefined}
+      >
+        {line.text || " "}
+      </button>;
+    })}
   </div>;
 });
-export function LyricsPanel({ lyrics, position }: { lyrics: ReturnType<typeof useTrackLyrics>; position: number }) {
+export function LyricsPanel({ lyrics, position, onSeek }: { lyrics: ReturnType<typeof useTrackLyrics>; position: number; onSeek?: (seconds: number) => void }) {
   const lines = useMemo(() => parseLrc(lyrics.data?.syncedLyrics || ""), [lyrics.data?.syncedLyrics]);
   if (lyrics.state === "loading") return <p className="muted" role="status">Buscando letra…</p>;
   if (lyrics.state === "error") return <p className="muted" role="status">Letras indisponíveis. <button className="section-link" onClick={lyrics.retry}>Tentar novamente</button></p>;
-  if (lines.length) return <SyncedLines lines={lines} active={activeLyric(lines, position)} />;
+  if (lines.length) return <SyncedLines lines={lines} active={activeLyric(lines, position)} onSeek={onSeek} />;
   if (lyrics.data?.plainLyrics) return <><p className="muted">Letra sem sincronização disponível.</p><div className="lyrics-text plain-lyrics" tabIndex={0}>{lyrics.data.plainLyrics}</div></>;
   return <p className="muted">{lyrics.state === "idle" ? "Informe título e artista para buscar a letra." : "Letra não encontrada. Confira o título e o artista da faixa."}</p>;
 }

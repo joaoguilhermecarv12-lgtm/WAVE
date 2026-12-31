@@ -10,6 +10,8 @@ export type Track = {
   cover: string;
   addedAt: number;
   preview?: boolean;
+  youtubeId?: string;
+  sourceType?: "local" | "deezer" | "supabase" | "youtube";
 };
 export type Playlist = {
   id: string;

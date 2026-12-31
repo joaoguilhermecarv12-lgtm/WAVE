@@ -10,6 +10,13 @@ function lyrics(row) {
   const syncedLyrics = typeof row.syncedLyrics === "string" && row.syncedLyrics.trim() ? row.syncedLyrics : null;
   return plainLyrics || syncedLyrics ? { plainLyrics, syncedLyrics } : null;
 }
+function extractSnippet(text, query) {
+  const clean = String(text || "").replace(/\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/g, "");
+  const q = norm(query);
+  const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const hit = lines.find(l => norm(l).includes(q));
+  return (hit || lines[0] || "").slice(0, 140);
+}
 function request(url) {
   const task = queue.then(async () => {
     const wait = Math.max(0, nextRequest - Date.now());
@@ -58,7 +65,43 @@ async function lookup(title, artist, album, duration, cachedOnly) {
 }
 export default async function getLyrics(req, res) {
   if (req.method !== "GET") { res.setHeader("Allow", "GET"); return json(res, 405, { error: "Método não permitido." }); }
-  const p = params(req), title = (p.get("title") || "").trim(), artist = (p.get("artist") || "").trim(), album = (p.get("album") || "").trim();
+  const p = params(req);
+  if (p.get("mode") === "search") {
+    const q = (p.get("q") || "").trim().slice(0, 160);
+    if (q.length < 3) return json(res, 400, { error: "Consulta muito curta." });
+    const searchKey = `search:${norm(q)}`;
+    const cached = cache.get(searchKey);
+    if (cached && cached.expires > Date.now()) return json(res, 200, cached.value, true);
+    try {
+      const url = new URL("https://lrclib.net/api/search");
+      url.searchParams.set("q", q);
+      const result = await request(url);
+      if (result.status === 429) { res.setHeader("Retry-After", String(Math.max(1, Math.ceil((blockedUntil - Date.now()) / 1000)))); return json(res, 429, { error: "Tente novamente mais tarde." }); }
+      if (result.status === 404) return json(res, 200, [], true);
+      if (result.status >= 400 || !Array.isArray(result.data)) return json(res, 502, { error: "LRCLIB indisponível." });
+      const items = result.data
+        .filter(r => r && typeof r.trackName === "string" && typeof r.artistName === "string")
+        .slice(0, 10)
+        .map(r => {
+          const parsed = lyrics(r);
+          if (!parsed) return null;
+          return {
+            id: r.id,
+            trackName: r.trackName,
+            artistName: r.artistName,
+            albumName: typeof r.albumName === "string" ? r.albumName : "",
+            duration: Number.isFinite(r.duration) ? Math.round(r.duration) : 0,
+            snippet: extractSnippet(parsed.plainLyrics || parsed.syncedLyrics || "", q),
+            hasSynced: Boolean(parsed.syncedLyrics),
+          };
+        })
+        .filter(Boolean);
+      if (cache.size >= 256) cache.delete(cache.keys().next().value);
+      cache.set(searchKey, { value: items, expires: Date.now() + 600000 });
+      return json(res, 200, items, true);
+    } catch { return json(res, 502, { error: "Não foi possível pesquisar letras." }); }
+  }
+  const title = (p.get("title") || "").trim(), artist = (p.get("artist") || "").trim(), album = (p.get("album") || "").trim();
   const raw = p.get("duration"), duration = raw ? Number(raw) : 0;
   if (!title || !artist || [title, artist, album].some(s => s.length > 160) || !Number.isFinite(duration) || duration < 0 || duration > 3600 || (raw && duration < 1))
     return json(res, 400, { error: "Metadados inválidos." });

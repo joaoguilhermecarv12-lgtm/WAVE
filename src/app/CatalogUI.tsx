@@ -39,14 +39,27 @@ export function CatalogShowcase() {
     {data.artists.length > 0 && <section><SectionTitle title="Artistas em alta" /><ArtistCards artists={data.artists.slice(0, 5)} /></section>}
   </>;
 }
+import { searchScore } from "./searchMatching";
+
 export function CatalogSearchResults({ query }: { query: string }) {
   const { data, state } = useCatalogSearch(query);
   if (state === "idle") return null;
   if (state === "loading") return <section><SectionTitle title="Catálogo Deezer" /><p className="muted">Pesquisando…</p></section>;
   if (state === "error") return <section><SectionTitle title="Catálogo Deezer" /><p className="muted">Não foi possível consultar o catálogo. Tente outra pesquisa.</p></section>;
   if (!data.tracks.length && !data.albums.length && !data.artists.length) return <section><p className="muted">Nenhum resultado no Deezer.</p></section>;
+  const sortedTracks = [...data.tracks].sort((a, b) => searchScore(query, a.title, a.artist?.name || "") - searchScore(query, b.title, b.artist?.name || ""));
+  const topArtist = [...data.artists].sort((a, b) => searchScore(query, a.name) - searchScore(query, b.name))[0];
+  const highlightArtist = topArtist && searchScore(query, topArtist.name) <= 1.6 ? topArtist : null;
   return <>
-    {data.tracks.length > 0 && <section><SectionTitle title="Músicas · Deezer" /><TrackCards tracks={data.tracks} /></section>}
+    {highlightArtist && (
+      <section className="featured-artist-glass liquid-glass">
+        <button className="featured-artist-main" onClick={() => go(catalogPath("artist", highlightArtist.id))}>
+          {highlightArtist.picture ? <img src={highlightArtist.picture} alt={highlightArtist.name} /> : <span className="cover-placeholder"><UserRound /></span>}
+          <span><small className="eyebrow">Artista em destaque · Deezer</small><strong>{highlightArtist.name}</strong><small>Ver principais músicas e álbuns</small></span>
+        </button>
+      </section>
+    )}
+    {sortedTracks.length > 0 && <section><SectionTitle title="Músicas · Deezer" /><TrackCards tracks={sortedTracks} /></section>}
     {data.albums.length > 0 && <section><SectionTitle title="Álbuns · Deezer" /><AlbumCards albums={data.albums} /></section>}
     {data.artists.length > 0 && <section><SectionTitle title="Artistas · Deezer" /><ArtistCards artists={data.artists} /></section>}
   </>;

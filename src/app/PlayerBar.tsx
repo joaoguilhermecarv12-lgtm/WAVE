@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Heart, ListMusic, MicVocal, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from "lucide-react";
 import { Dialog } from "./Dialogs";
 import { useLibrary } from "./LibraryProvider";
@@ -23,8 +23,13 @@ function Progress() {
 }
 function Volume() {
   const p = usePlayer();
-  return <div className="volume"><button aria-label={p.volume ? "Silenciar" : "Ativar som"} onClick={() => p.setVolume(p.volume ? .75 : 0)}>{p.volume ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
-    <input type="range" min="0" max="1" step=".01" value={p.volume} onChange={e => p.setVolume(Number(e.target.value))} aria-label="Volume" /></div>;
+  const prev = useRef(0.75);
+  const toggleMute = () => {
+    if (p.volume > 0) { prev.current = p.volume; p.setVolume(0); }
+    else { p.setVolume(prev.current > 0 ? prev.current : 0.75); }
+  };
+  return <div className="volume"><button aria-label={p.volume ? "Silenciar" : "Ativar som"} onClick={toggleMute}>{p.volume ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
+    <input type="range" min="0" max="1" step=".01" value={p.volume} onChange={e => { const v = Number(e.target.value); if (v > 0) prev.current = v; p.setVolume(v); }} aria-label="Volume" /></div>;
 }
 function Favorite() {
   const { library, update } = useLibrary(); const { current } = usePlayer();
@@ -50,7 +55,8 @@ export function QueueDialog({ close }: { close: () => void }) {
 export function PlayerBar() {
   const p = usePlayer(); const ui = useUI();
   const lyrics = useTrackLyrics(p.current);
-  const [showLyrics, setShowLyrics] = useState(false);
+  const [panelTab, setPanelTab] = useState<"queue" | "lyrics">("lyrics");
+  const openLyrics = () => { setPanelTab("lyrics"); p.setExpanded(true); };
   return <>
     <div className="player-bar liquid-glass">
       <div className="now-playing">
@@ -59,19 +65,42 @@ export function PlayerBar() {
         <Favorite />
       </div>
       <div className="player-center"><PlaybackControls /><Progress /></div>
-      <div className="player-right"><Volume /><button className="round-icon expand-button" disabled={!p.current} aria-label="Expandir player" onClick={() => p.setExpanded(true)}><ChevronUp size={20} /></button></div>
+      <div className="player-right">
+        <button className={`round-icon ${p.expanded && panelTab === "lyrics" ? "is-on" : ""}`} disabled={!p.current} aria-label="Letras sincronizadas" onClick={openLyrics}><MicVocal size={18} /></button>
+        <Volume />
+        <button className="round-icon expand-button" disabled={!p.current} aria-label="Expandir player" onClick={() => p.setExpanded(true)}><ChevronUp size={20} /></button>
+      </div>
     </div>
     {p.expanded && <Dialog title="Player imersivo" wide onClose={() => p.setExpanded(false)}>
       {p.current && <><div className="expanded-ambient" aria-hidden="true" style={{ backgroundImage: `url(${p.current.cover})` }} />
       <div className="expanded-player">
-        <img className="expanded-cover" src={p.current.cover} alt="Capa do álbum" />
-        <div className="expanded-info"><span className="eyebrow">{p.current.album}</span><h2>{p.current.title}</h2><p>{p.current.artist}</p>
-          <Progress /><PlaybackControls /><div className="expanded-extras"><Volume /><Favorite /></div>
-          <h3><ListMusic size={18} /> Fila de reprodução</h3>
-          <QueueList />
-          <button className="aura-pill lyrics-toggle" aria-expanded={showLyrics} onClick={() => setShowLyrics(!showLyrics)}><MicVocal size={15} /> Letras</button>
-          {showLyrics && <section className="lyrics-panel"><LyricsPanel position={p.position} lyrics={p.current.preview && lyrics.data ?
-            { ...lyrics, data: { ...lyrics.data, syncedLyrics: null, plainLyrics: lyrics.data.plainLyrics || lyrics.data.syncedLyrics?.replace(/\[[\d:.]+\]/g, "") || null } } : lyrics} /></section>}
+        <div className="expanded-left">
+          <img className="expanded-cover" src={p.current.cover} alt="Capa do álbum" />
+          <div className="expanded-meta">
+            <span className="eyebrow">{p.current.album}</span>
+            <h2>{p.current.title}</h2>
+            <p>{p.current.artist}</p>
+          </div>
+          <Progress /><PlaybackControls />
+          <div className="expanded-extras"><Volume /><Favorite /></div>
+        </div>
+        <div className="expanded-info">
+          <div className="tabs expanded-tabs" role="tablist" aria-label="Painel do player">
+            <button role="tab" aria-selected={panelTab === "lyrics"} className={panelTab === "lyrics" ? "active" : ""} onClick={() => setPanelTab("lyrics")}><MicVocal size={14} /> Letras</button>
+            <button role="tab" aria-selected={panelTab === "queue"} className={panelTab === "queue" ? "active" : ""} onClick={() => setPanelTab("queue")}><ListMusic size={14} /> Fila ({p.queue.length})</button>
+          </div>
+          {panelTab === "lyrics" ? (
+            <section className="lyrics-panel">
+              <LyricsPanel
+                position={p.position}
+                onSeek={p.seek}
+                lyrics={p.current.preview && lyrics.data ?
+                  { ...lyrics, data: { ...lyrics.data, syncedLyrics: null, plainLyrics: lyrics.data.plainLyrics || lyrics.data.syncedLyrics?.replace(/\[[\d:.]+\]/g, "") || null } } : lyrics}
+              />
+            </section>
+          ) : (
+            <QueueList />
+          )}
         </div>
       </div></>}
       {!p.current && <><p className="muted">Selecione uma música para abrir o player.</p>

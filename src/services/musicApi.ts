@@ -63,6 +63,32 @@ export const getLyrics = (title: string, artist: string, album: string, duration
   if (duration > 0) p.set("duration", String(Math.round(duration)));
   return request<Lyrics | null>(`/api/lyrics?${p}`, signal);
 };
+export type LyricSearchHit = {
+  id?: number;
+  trackName: string;
+  artistName: string;
+  albumName: string;
+  duration: number;
+  snippet: string;
+  hasSynced: boolean;
+};
+export function useLyricsSearch(query: string, enabled = true) {
+  const [data, setData] = useState<LyricSearchHit[]>([]);
+  const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  useEffect(() => {
+    const q = query.trim();
+    if (!enabled || q.length < 4) { setData([]); setState("idle"); return; }
+    const controller = new AbortController();
+    setState("loading"); setData([]);
+    const timer = window.setTimeout(() => {
+      request<LyricSearchHit[]>(`/api/lyrics?mode=search&q=${encodeURIComponent(q)}`, controller.signal)
+        .then(items => { if (!controller.signal.aborted) { setData(Array.isArray(items) ? items : []); setState("ready"); } })
+        .catch(() => { if (!controller.signal.aborted) setState("error"); });
+    }, 420);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [query, enabled]);
+  return { data, state };
+}
 export type LrcLine = { at: number; text: string };
 export function parseLrc(text: string): LrcLine[] {
   const lines: LrcLine[] = [];

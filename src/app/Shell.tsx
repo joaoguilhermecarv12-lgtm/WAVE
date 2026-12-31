@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   AudioLines, Clock3, Compass, Disc3, Expand, Heart, Home, LibraryBig, ListMusic,
-  ListVideo, LogOut, Mic2, Music2, Plus, Radio, Search,
+  ListVideo, LogOut, Mic2, Music2, Plus, Radio, Search, UserRound,
 } from "lucide-react";
 import { AlbumsPage, ArtistsPage, ExplorePage, HomePage, LibraryPage, PlaylistsPage, RadioPage, RecentPage, SearchPage, TracksPage } from "./Pages";
+import { ProfilePage } from "./ProfilePage";
 import { DetailPage } from "./DetailPage";
 import { PlayerBar, QueueDialog } from "./PlayerBar";
 import { useLibrary } from "./LibraryProvider";
@@ -85,13 +86,14 @@ export function Shell() {
     "/search": <SearchPage />, "/library": <LibraryPage />, "/favorites": <LibraryPage initialTab="Favoritas" />,
     "/saved-albums": <LibraryPage initialTab="Álbuns" />, "/recent": <RecentPage />,
     "/artists": <ArtistsPage />, "/albums": <AlbumsPage />, "/tracks": <TracksPage />, "/playlists": <PlaylistsPage />,
+    "/profile": <ProfilePage />,
   };
   function links(items: typeof main) {
     return items.filter(item => item.path !== "/search").map(({ path: target, label, icon: Icon }) => <button key={target}
       className={`nav-item ${path === target ? "active" : ""}`} aria-current={path === target ? "page" : undefined}
       onClick={() => { go(target); if (target === "/search") requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".search-field-glass input")?.focus()); }}><Icon size={17} /><span>{label}</span></button>);
   }
-  const title = [...main, ...collection].find(i => i.path === path)?.label || "Coleção";
+  const title = path === "/profile" ? "Perfil" : [...main, ...collection].find(i => i.path === path)?.label || "Coleção";
   return <div className="wave-app aura-shell">
     <aside className="wave-sidebar liquid-glass">
       <div className="aura-brand"><span className="aura-mark"><AudioLines size={20} /></span><strong>Wave.</strong><small>HI-RES</small></div>
@@ -108,10 +110,11 @@ export function Shell() {
         <div className="nav-divider" /><span className="side-caption">Mais</span>
         <button className="nav-item" onClick={() => go("/radio")}><Radio size={16} />Rádio</button>
         <button className="nav-item" onClick={() => go("/tracks")}><Music2 size={16} />Músicas</button>
+        <button className={`nav-item ${path === "/profile" ? "active" : ""}`} onClick={() => go("/profile")}><UserRound size={16} />Perfil</button>
         {user && <button className="nav-item" onClick={leave}><LogOut size={16} />Sair</button>}
       </nav>
-      <button className="side-profile" onClick={() => window.location.assign("/login")}>
-        <span className="aura-mark">W</span><span><strong>Ouvinte Wave.</strong><small>Biblioteca local</small></span>
+      <button className="side-profile" onClick={() => go("/profile")}>
+        <span className="aura-mark">{(user?.email?.[0] || "W").toUpperCase()}</span><span><strong>{user ? (user.user_metadata?.full_name || user.email?.split("@")[0] || "Conta Wave.") : "Modo visitante"}</strong><small>{user ? "Ver perfil" : "Biblioteca local"}</small></span>
       </button>
     </aside>
     <header className={`aura-header ${path === "/app" ? "home-header" : ""}`}>
@@ -123,7 +126,7 @@ export function Shell() {
         <button className="aura-pill" onClick={() => player.setExpanded(true)}><Expand size={15} /> <span>Player imersivo</span></button>
         <button className="aura-pill" onClick={() => setQueueOpen(true)}><ListVideo size={16} /> <span>Fila</span></button>
       </div>
-      <div className="mobile-brand"><button className="mobile-add-track" aria-label="Adicionar música" onClick={ui.community}><Plus size={16} /> Adicionar</button>{user && <button className="mobile-add-track" aria-label="Sair da conta" onClick={leave}><LogOut size={14} /></button>}<span className="aura-mark">W</span></div>
+      <div className="mobile-brand"><button className="mobile-add-track" aria-label="Adicionar música" onClick={ui.community}><Plus size={16} /> Adicionar</button><button className="mobile-add-track" aria-label="Abrir perfil" onClick={() => go("/profile")}><UserRound size={14} /></button>{user && <button className="mobile-add-track" aria-label="Sair da conta" onClick={leave}><LogOut size={14} /></button>}<span className="aura-mark">W</span></div>
     </header>
     <main className={`wave-main ${path === "/app" ? "wave-main--home" : ""}`} ref={scroll}>
       <div className="page-enter" key={path}>{pages[path] || (path.startsWith("/catalog/") ? <CatalogDetailPage path={path} /> : <DetailPage path={path} />)}</div>
