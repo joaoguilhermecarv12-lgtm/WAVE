@@ -50,7 +50,7 @@ export function activeLyric(lines: LrcLine[], position: number) {
   }
   return low - 1;
 }
-const SyncedLines = memo(function SyncedLines({ lines, active, onSeek }: { lines: LrcLine[]; active: number; onSeek?: (seconds: number) => void }) {
+const SyncedLines = memo(function SyncedLines({ lines, translations, active, onSeek }: { lines: LrcLine[]; translations?: string[] | null; active: number; onSeek?: (seconds: number) => void }) {
   const panel = useRef<HTMLDivElement>(null);
   const current = useRef<HTMLButtonElement>(null);
   const manualUntil = useRef(0);
@@ -77,6 +77,8 @@ const SyncedLines = memo(function SyncedLines({ lines, active, onSeek }: { lines
         const cls = i === active ? "lyric-active"
           : i < active ? (dist === 1 ? "lyric-past lyric-near" : "lyric-past lyric-far")
           : dist === 1 ? "lyric-next lyric-near" : "lyric-far";
+        const translated = translations?.[i]?.trim();
+        const showTrans = translated && translated.toLowerCase() !== line.text.toLowerCase();
         return <button
           key={`${line.at}-${i}`}
           type="button"
@@ -85,7 +87,8 @@ const SyncedLines = memo(function SyncedLines({ lines, active, onSeek }: { lines
           onClick={() => { manualUntil.current = 0; onSeek?.(line.at); }}
           aria-current={i === active ? "true" : undefined}
         >
-          {line.text || " "}
+          <span>{line.text || " "}</span>
+          {showTrans && <small className="lyric-translation">({translated})</small>}
         </button>;
       })}
     </div>
@@ -93,7 +96,16 @@ const SyncedLines = memo(function SyncedLines({ lines, active, onSeek }: { lines
 });
 export function LyricsPanel({ lyrics, position, trackId, onSeek }: { lyrics: ReturnType<typeof useTrackLyrics>; position: number; trackId?: string; onSeek?: (seconds: number) => void }) {
   const [offset, setOffset] = useState(() => loadOffset(trackId));
-  useEffect(() => { setOffset(loadOffset(trackId)); }, [trackId]);
+  const [showPt, setShowPt] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [translatedLines, setTranslatedLines] = useState<string[] | null>(null);
+  const [translateError, setTranslateError] = useState("");
+  useEffect(() => {
+    setOffset(loadOffset(trackId));
+    setShowPt(false);
+    setTranslatedLines(null);
+    setTranslateError("");
+  }, [trackId]);
   const nudge = (delta: number) => {
     const next = Math.max(-15, Math.min(15, Math.round((offset + delta) * 10) / 10));
     setOffset(next);
@@ -104,22 +116,89 @@ export function LyricsPanel({ lyrics, position, trackId, onSeek }: { lyrics: Ret
     if (trackId) saveOffset(trackId, 0);
   };
   const lines = useMemo(() => parseLrc(lyrics.data?.syncedLyrics || ""), [lyrics.data?.syncedLyrics]);
+  const plainArray = useMemo(() => (lyrics.data?.plainLyrics || "").split(/\r?\n/), [lyrics.data?.plainLyrics]);
+
+  const toggleTranslate = async (sourceLines: string[]) => {
+    if (showPt) { setShowPt(false); return; }
+    setTranslateError("");
+    const cacheKey = `${trackId || "t"}:${sourceLines.length}`;
+    const hit = translationCache.get(cacheKey);
+    if (hit) { setTranslatedLines(hit); setShowPt(true); return; }
+    setTranslating(true);
+    try {
+      const res = await fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lines: sourceLines, target: "pt" }),
+      });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (Array.isArray(data?.lines)) {
+        translationCache.set(cacheKey, data.lines);
+        setTranslatedLines(data.lines);
+        setShowPt(true);
+      }
+    } catch {
+      setTranslateError("Tradução indisponível.");
+    } finally {
+      setTranslating(false);
+    }
+  };
+
   if (lyrics.state === "loading") return <p className="muted" role="status">Buscando letra…</p>;
   if (lyrics.state === "error") return <p className="muted" role="status">Letras indisponíveis. <button className="section-link" onClick={lyrics.retry}>Tentar novamente</button></p>;
   if (lines.length) {
     const active = activeLyric(lines, Math.max(0, position + offset));
     return (
       <>
-        <div className="lyrics-offset-bar" aria-label="Ajuste de sincronização da letra">
+        <div className="lyrics-offset-bar" aria-label="Opções da letra">
+          <button
+            type="button"
+            className={`lyrics-translate-btn ${showPt ? "is-on" : ""}`}
+            disabled={translating}
+            onClick={() => void toggleTranslate(lines.map(l => l.text))}
+          >
+            <Languages size={13} /> {translating ? "Traduzindo…" : showPt ? "Ocultar PT" : "Traduzir PT"}
+          </button>
+          <span className="lyrics-offset-spacer" />
           <span>Sincronia</span>
           <button type="button" onClick={() => nudge(-0.5)} aria-label="Adiantar letra em 0,5 segundo">−0.5s</button>
           <button type="button" className="lyrics-offset-val" onClick={reset} title="Resetar ajuste">{offset > 0 ? `+${offset.toFixed(1)}s` : `${offset.toFixed(1)}s`}</button>
           <button type="button" onClick={() => nudge(0.5)} aria-label="Atrasar letra em 0,5 segundo">+0.5s</button>
         </div>
-        <SyncedLines lines={lines} active={active} onSeek={t => onSeek?.(Math.max(0, t - offset))} />
+        {translateError && <p className="muted" role="status">{translateError}</p>}
+        <SyncedLines lines={lines} translations={showPt ? translatedLines : null} active={active} onSeek={t => onSeek?.(Math.max(0, t - offset))} />
       </>
     );
   }
-  if (lyrics.data?.plainLyrics) return <><p className="muted">Letra sem sincronização disponível.</p><div className="lyrics-text plain-lyrics" tabIndex={0}>{lyrics.data.plainLyrics}</div></>;
+  if (lyrics.data?.plainLyrics) return (
+    <>
+      <div className="lyrics-offset-bar">
+        <button
+          type="button"
+          className={`lyrics-translate-btn ${showPt ? "is-on" : ""}`}
+          disabled={translating}
+          onClick={() => void toggleTranslate(plainArray)}
+        >
+          <Languages size={13} /> {translating ? "Traduzindo…" : showPt ? "Ocultar PT" : "Traduzir PT"}
+        </button>
+        <span className="lyrics-offset-spacer" />
+        <span className="muted">Sem sincronização</span>
+      </div>
+      {translateError && <p className="muted" role="status">{translateError}</p>}
+      <div className="lyrics-text plain-lyrics" tabIndex={0}>
+        {plainArray.map((line, i) => {
+          const translated = showPt ? translatedLines?.[i]?.trim() : "";
+          const showTrans = translated && translated.toLowerCase() !== line.trim().toLowerCase();
+          return (
+            <div key={i} className="plain-lyric-row">
+              <span>{line || " "}</span>
+              {showTrans && <small className="lyric-translation">({translated})</small>}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
   return <p className="muted">{lyrics.state === "idle" ? "Informe título e artista para buscar a letra." : "Letra não encontrada. Confira o título e o artista da faixa."}</p>;
 }
