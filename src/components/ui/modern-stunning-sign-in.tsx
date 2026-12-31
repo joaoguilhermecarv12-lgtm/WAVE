@@ -1,14 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { useRef, useState } from "react";
-import { EmailNotConfirmedError } from "@/auth/AuthProvider";
+import { useEffect, useRef, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { EmailAlreadyRegisteredError, EmailNotConfirmedError } from "@/auth/AuthProvider";
 
 export interface SignIn1Props {
   title?: string;
   recovering?: boolean;
   onSignIn: (email: string, password: string) => Promise<void>;
   onSignUp: (email: string, password: string, displayName: string) => Promise<string | void>;
+  onVerifyOtp: (email: string, token: string) => Promise<void>;
   onResendConfirmation: (email: string) => Promise<string>;
   onReset: (email: string) => Promise<string>;
   onUpdatePassword: (password: string) => Promise<void>;
@@ -16,36 +18,54 @@ export interface SignIn1Props {
   onGuest: () => Promise<void>;
 }
 
+const RESEND_COOLDOWN = 60;
+
 const SignIn1 = ({
   title = "Wave.",
   recovering,
   onSignIn,
   onSignUp,
+  onVerifyOtp,
   onResendConfirmation,
   onReset,
   onUpdatePassword,
   onGoogle,
   onGuest,
 }: SignIn1Props) => {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "verify">("signin");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [highlightGoogle, setHighlightGoogle] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [needsResend, setNeedsResend] = useState(false);
   const busy = useRef(false);
 
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown(c => Math.max(0, c - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
+
   const validateEmail = (value: string) => {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   };
 
-  const switchMode = (next: "signin" | "signup") => {
+  const switchMode = (next: "signin" | "signup" | "verify") => {
     setMode(next);
     setError("");
     setInfo("");
     setNeedsResend(false);
+    setHighlightGoogle(false);
+    setShowPassword(false);
+    setShowConfirm(false);
+    if (next !== "verify") setOtp("");
   };
 
   const run = async (action: () => Promise<string | void>) => {
@@ -57,8 +77,16 @@ const SignIn1 = ({
     try {
       setInfo((await action()) || "");
     } catch (err) {
-      if (err instanceof EmailNotConfirmedError) setNeedsResend(true);
-      setError(err instanceof Error ? err.message : "Falha na autenticação.");
+      if (err instanceof EmailAlreadyRegisteredError) {
+        setMode("signin");
+        setPassword("");
+        setConfirmPassword("");
+        setHighlightGoogle(true);
+        setError(err.message);
+      } else {
+        if (err instanceof EmailNotConfirmedError) setNeedsResend(true);
+        setError(err instanceof Error ? err.message : "Falha na autenticação.");
+      }
     } finally {
       busy.current = false;
     }
@@ -92,9 +120,20 @@ const SignIn1 = ({
       if (msg) {
         setPassword("");
         setConfirmPassword("");
+        setOtp("");
+        setMode("verify");
+        setCooldown(RESEND_COOLDOWN);
       }
       return msg;
     });
+  };
+
+  const handleVerify = () => {
+    const cleanEmail = email.trim();
+    const code = otp.replace(/\D/g, "");
+    if (!validateEmail(cleanEmail)) return fail("E-mail inválido.");
+    if (code.length !== 6) return fail("Digite o código numérico de 6 dígitos.");
+    void run(() => onVerifyOtp(cleanEmail, code));
   };
 
   const handleReset = () => {
@@ -103,17 +142,26 @@ const SignIn1 = ({
   };
 
   const handleResend = () => {
+    if (cooldown > 0) return;
     if (!validateEmail(email.trim())) return fail("Digite um e-mail válido.");
-    void run(() => onResendConfirmation(email.trim()));
+    void run(async () => {
+      const msg = await onResendConfirmation(email.trim());
+      setMode("verify");
+      setCooldown(RESEND_COOLDOWN);
+      return msg;
+    });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (mode === "signup" && !recovering) handleSignUp();
+    if (recovering) handleSignIn();
+    else if (mode === "verify") handleVerify();
+    else if (mode === "signup") handleSignUp();
     else handleSignIn();
   };
 
   const isSignUp = mode === "signup" && !recovering;
+  const isVerify = mode === "verify" && !recovering;
   const shownInfo = info || (recovering ? "Digite a nova senha em Password e toque em Sign in." : "");
 
   return (
@@ -151,67 +199,128 @@ const SignIn1 = ({
       {/* Form */}
       <form className="flex flex-col w-full gap-4" onSubmit={handleSubmit} noValidate>
         <div className="w-full flex flex-col gap-3">
-          {isSignUp && (
-            <input
-              placeholder="Nome de exibição"
-              type="text"
-              autoComplete="name"
-              maxLength={80}
-              value={displayName}
-              className="w-full px-5 py-3 rounded-xl bg-white/10 text-white placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
-              onChange={(e) => setDisplayName(e.target.value)}
-            />
-          )}
-          <input
-            placeholder="Email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            className="w-full px-5 py-3 rounded-xl bg-white/10 text-white placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <input
-            placeholder={isSignUp ? "Senha (mín. 6 caracteres)" : "Password"}
-            type="password"
-            autoComplete={isSignUp ? "new-password" : "current-password"}
-            value={password}
-            className="w-full px-5 py-3 rounded-xl bg-white/10 text-white placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          {isSignUp && (
-            <input
-              placeholder="Confirmar senha"
-              type="password"
-              autoComplete="new-password"
-              value={confirmPassword}
-              className="w-full px-5 py-3 rounded-xl bg-white/10 text-white placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
-              onChange={(e) => setConfirmPassword(e.target.value)}
-            />
-          )}
+          {isVerify ? (
+            <>
+              <p className="text-xs text-gray-300 text-center leading-relaxed">
+                Digite o código de 6 dígitos enviado para{" "}
+                <span className="text-white font-medium">{email.trim()}</span>.
+              </p>
+              <input
+                placeholder="000000"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={otp}
+                aria-label="Código de confirmação de 6 dígitos"
+                className="w-full px-5 py-3 rounded-xl bg-white/10 text-white placeholder-gray-400 text-center text-lg tracking-[0.4em] font-semibold focus:outline-none focus:ring-2 focus:ring-gray-400"
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              />
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  disabled={cooldown > 0}
+                  onClick={handleResend}
+                  className="text-xs text-gray-300 hover:text-white disabled:opacity-50 disabled:cursor-default transition"
+                >
+                  {cooldown > 0 ? `Reenviar código em ${cooldown}s` : "Reenviar código"}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {isSignUp && (
+                <input
+                  placeholder="Nome de exibição"
+                  type="text"
+                  autoComplete="name"
+                  maxLength={80}
+                  value={displayName}
+                  className="w-full px-5 py-3 rounded-xl bg-white/10 text-white placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
+                  onChange={(e) => setDisplayName(e.target.value)}
+                />
+              )}
+              <input
+                placeholder="Email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                className="w-full px-5 py-3 rounded-xl bg-white/10 text-white placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
+                onChange={(e) => { setEmail(e.target.value); if (highlightGoogle) setHighlightGoogle(false); }}
+              />
+              <div className="relative w-full">
+                <input
+                  placeholder={isSignUp ? "Senha (mín. 6 caracteres)" : "Password"}
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={isSignUp ? "new-password" : "current-password"}
+                  value={password}
+                  className="w-full pl-5 pr-11 py-3 rounded-xl bg-white/10 text-white placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                  onClick={() => setShowPassword(v => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-300 hover:text-white transition p-1"
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+              {isSignUp && (
+                <div className="relative w-full">
+                  <input
+                    placeholder="Confirmar senha"
+                    type={showConfirm ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    className="w-full pl-5 pr-11 py-3 rounded-xl bg-white/10 text-white placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showConfirm ? "Ocultar senha" : "Mostrar senha"}
+                    onClick={() => setShowConfirm(v => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-300 hover:text-white transition p-1"
+                  >
+                    {showConfirm ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
+              )}
 
-          {!isSignUp && (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={handleReset}
-                className="text-xs text-gray-400 hover:text-white transition"
-              >
-                Esqueci minha senha
-              </button>
-            </div>
+              {!isSignUp && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    className="text-xs text-gray-400 hover:text-white transition"
+                  >
+                    Esqueci minha senha
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
           {error && (
             <div className="text-xs text-red-400 text-left space-y-1">
               <p>{error}</p>
               {needsResend && (
-                <button
-                  type="button"
-                  onClick={handleResend}
-                  className="underline text-white/90 hover:text-white transition"
-                >
-                  Reenviar e-mail de confirmação
-                </button>
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => switchMode("verify")}
+                    className="underline text-white/90 hover:text-white transition"
+                  >
+                    Digitar código
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResend}
+                    className="underline text-white/90 hover:text-white transition"
+                  >
+                    Reenviar código
+                  </button>
+                </div>
               )}
             </div>
           )}
@@ -227,14 +336,16 @@ const SignIn1 = ({
             type="submit"
             className="w-full bg-white/10 text-white font-medium px-5 py-3 rounded-full shadow hover:bg-white/20 transition text-sm"
           >
-            {isSignUp ? "Criar conta" : "Sign in"}
+            {isVerify ? "Confirmar código" : isSignUp ? "Criar conta" : "Sign in"}
           </button>
 
           {/* Google Sign In */}
           <button
             type="button"
             onClick={() => void run(onGoogle)}
-            className="w-full flex items-center justify-center gap-2 bg-gradient-to-b from-[#232526] to-[#2d2e30] rounded-full px-5 py-3 font-medium text-white shadow hover:brightness-110 transition text-sm"
+            className={`w-full flex items-center justify-center gap-2 bg-gradient-to-b from-[#232526] to-[#2d2e30] rounded-full px-5 py-3 font-medium text-white shadow hover:brightness-110 transition text-sm ${
+              highlightGoogle ? "ring-2 ring-white/80 brightness-110" : ""
+            }`}
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -267,7 +378,7 @@ const SignIn1 = ({
           </button>
 
           <div className="w-full text-center mt-1">
-            {isSignUp ? (
+            {isSignUp || isVerify ? (
               <span className="text-xs text-gray-400">
                 Já tem uma conta?{" "}
                 <button

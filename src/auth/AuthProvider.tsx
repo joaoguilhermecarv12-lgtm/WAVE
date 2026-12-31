@@ -6,8 +6,15 @@ import { finishDesktopGoogle, startDesktopGoogle } from "./desktopOAuth";
 
 export class EmailNotConfirmedError extends Error {
   constructor() {
-    super("Seu e-mail ainda não foi confirmado. Confira sua caixa de entrada ou reenvie o link.");
+    super("Seu e-mail ainda não foi confirmado. Digite o código de 6 dígitos enviado ou reenvie o código.");
     this.name = "EmailNotConfirmedError";
+  }
+}
+
+export class EmailAlreadyRegisteredError extends Error {
+  constructor() {
+    super("Este e-mail já está em uso. Entre com sua senha ou use \"Continue with Google\".");
+    this.name = "EmailAlreadyRegisteredError";
   }
 }
 
@@ -18,6 +25,7 @@ type Auth = {
   recovering: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, displayName: string) => Promise<{ needsConfirmation: boolean }>;
+  verifySignupOtp: (email: string, token: string) => Promise<void>;
   resendConfirmation: (email: string) => Promise<void>;
   signInWithGoogle: () => Promise<string | void>;
   resetPassword: (email: string) => Promise<void>;
@@ -63,6 +71,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = await client().auth.signInWithPassword({ email, password });
       if (error) {
         if (/email not confirmed/i.test(error.message)) throw new EmailNotConfirmedError();
+        if (/invalid login credentials/i.test(error.message)) {
+          throw new Error("E-mail ou senha inválidos. Se você criou a conta com Google, clique em \"Continue with Google\" ou redefina sua senha.");
+        }
         throw new Error("E-mail ou senha inválidos.");
       }
     },
@@ -73,12 +84,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password,
         options: {
           data: { name, full_name: name },
-          emailRedirectTo: `${window.location.origin}/login`,
         },
       });
       if (error) {
-        if (/already registered|already exists/i.test(error.message)) {
-          throw new Error("Este e-mail já está cadastrado. Tente entrar ou recuperar a senha.");
+        if (/already registered|already exists|user already/i.test(error.message)) {
+          throw new EmailAlreadyRegisteredError();
         }
         if (/password/i.test(error.message)) {
           throw new Error("Use uma senha mais forte (mínimo de 6 caracteres).");
@@ -88,15 +98,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         throw new Error("Não foi possível criar a conta. Tente novamente.");
       }
+      // Quando a confirmação de e-mail está ativa, o Supabase retorna identities vazio para e-mails já cadastrados (ex.: via Google).
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new EmailAlreadyRegisteredError();
+      }
       return { needsConfirmation: !data.session };
+    },
+    async verifySignupOtp(email, token) {
+      const code = token.replace(/\D/g, "").slice(0, 6);
+      const { error } = await client().auth.verifyOtp({
+        email,
+        token: code,
+        type: "signup",
+      });
+      if (error) {
+        if (/expired/i.test(error.message)) {
+          throw new Error("Código expirado. Toque em \"Reenviar código\" para receber um novo.");
+        }
+        throw new Error("Código inválido. Confira os 6 dígitos enviados para o seu e-mail.");
+      }
     },
     async resendConfirmation(email) {
       const { error } = await client().auth.resend({
         type: "signup",
         email,
-        options: { emailRedirectTo: `${window.location.origin}/login` },
       });
-      if (error) throw new Error("Não foi possível reenviar o e-mail agora. Tente novamente mais tarde.");
+      if (error) {
+        if (/rate limit|too many/i.test(error.message)) {
+          throw new Error("Aguarde alguns segundos antes de pedir outro código.");
+        }
+        throw new Error("Não foi possível reenviar o código agora. Tente novamente mais tarde.");
+      }
     },
     async signInWithGoogle() {
       client();

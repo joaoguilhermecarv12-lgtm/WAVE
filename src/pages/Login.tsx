@@ -14,12 +14,16 @@ export default function Login() {
         onSignIn={async (email, password) => { await auth.signIn(email, password); enter(); }}
         onSignUp={async (email, password, displayName) => {
           const { needsConfirmation } = await auth.signUp(email, password, displayName);
-          if (needsConfirmation) return "Enviamos um link de confirmação para o seu e-mail. Confirme antes de entrar.";
+          if (needsConfirmation) return "Enviamos um código de 6 dígitos para o seu e-mail.";
+          enter();
+        }}
+        onVerifyOtp={async (email, token) => {
+          await auth.verifySignupOtp(email, token);
           enter();
         }}
         onResendConfirmation={async email => {
           await auth.resendConfirmation(email);
-          return "Reenviamos o link de confirmação para o seu e-mail.";
+          return "Reenviamos um novo código de 6 dígitos para o seu e-mail.";
         }}
         onReset={async email => { await auth.resetPassword(email); return "Se houver uma conta, você receberá um e-mail."; }}
         onUpdatePassword={async password => { await auth.updatePassword(password); enter(); }}
