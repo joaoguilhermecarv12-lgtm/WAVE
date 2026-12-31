@@ -97,6 +97,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   const ytCandidates = useRef<YouTubeCandidate[]>([]);
   const ytCandidateIndex = useRef(0);
   const ytFreshRetried = useRef(false);
+  const userPaused = useRef(false);
   const objectUrl = useRef("");
   const request = useRef(0);
   const restored = useRef<SavedPlayerState | null>(null);
@@ -204,12 +205,19 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
           const d = ytPlayer.current.getDuration?.() || 0;
           setPosition(t);
           if (Number.isFinite(d) && d > 0) setDuration(d);
+          // Se o navegador pausar o iframe ao minimizar/bloquear e o usuário não pausou, tenta retomar.
+          if (document.visibilityState === "visible" && !userPaused.current && currentId) {
+            const state = ytPlayer.current.getPlayerState?.();
+            if (state === 2) ytPlayer.current.playVideo();
+          }
         } catch { /* player not ready */ }
+      } else if (document.visibilityState === "visible" && !userPaused.current && currentId && element.current?.paused && element.current.getAttribute("src")) {
+        void element.current.play().catch(() => {});
       }
     };
     document.addEventListener("visibilitychange", syncVisibility);
     return () => document.removeEventListener("visibilitychange", syncVisibility);
-  }, []);
+  }, [currentId]);
 
   // Media Session API for mobile lock-screen and system media controls
   useEffect(() => {
@@ -376,6 +384,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   }
 
   async function play(id: string, list?: string[]) {
+    userPaused.current = false;
     const ticket = ++request.current;
     const el = element.current;
     if (!el) return;
@@ -512,13 +521,14 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   function toggle() {
     if (ytActive.current && ytPlayer.current) {
       const state = ytPlayer.current.getPlayerState?.();
-      if (state === 1) ytPlayer.current.pauseVideo();
-      else ytPlayer.current.playVideo();
+      if (state === 1) { userPaused.current = true; ytPlayer.current.pauseVideo(); }
+      else { userPaused.current = false; ytPlayer.current.playVideo(); }
       return;
     }
     const el = element.current;
     if (!el || !currentId) { notify("Escolha uma música da biblioteca para reproduzir."); return; }
     if (!el.getAttribute("src")) {
+      userPaused.current = false;
       const resumeAt = pendingResumeSeek.current;
       pendingResumeSeek.current = 0;
       void play(currentId, queue.length ? queue : [currentId]).then(() => {
@@ -526,8 +536,8 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
       });
       return;
     }
-    if (el.paused) void el.play().catch(() => notify("Não foi possível retomar a reprodução."));
-    else el.pause();
+    if (el.paused) { userPaused.current = false; void el.play().catch(() => notify("Não foi possível retomar a reprodução.")); }
+    else { userPaused.current = true; el.pause(); }
   }
   function rememberPlayed(id: string) {
     if (!id) return;
@@ -677,6 +687,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   stepRef.current = step;
   toggleRef.current = toggle;
   playActionRef.current = () => {
+    userPaused.current = false;
     if (ytActive.current && ytPlayer.current) {
       try { ytPlayer.current.playVideo(); } catch { /* ignore */ }
       return;
@@ -685,6 +696,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
     if (el && currentId && el.paused) void el.play().catch(() => notify("Não foi possível retomar a reprodução."));
   };
   pauseActionRef.current = () => {
+    userPaused.current = true;
     if (ytActive.current && ytPlayer.current) {
       try { ytPlayer.current.pauseVideo(); } catch { /* ignore */ }
       return;
