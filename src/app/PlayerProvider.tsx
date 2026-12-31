@@ -21,7 +21,7 @@ type YtCacheEntry = {
 
 function readYtCache(userId?: string): Record<string, YtCacheEntry> {
   try {
-    const raw = localStorage.getItem(scopedKey(userId, "yt_cache"));
+    const raw = localStorage.getItem(scopedKey(userId, "yt_cache_v2"));
     return raw ? (JSON.parse(raw) as Record<string, YtCacheEntry>) : {};
   } catch { return {}; }
 }
@@ -36,7 +36,7 @@ function saveYtCache(userId: string | undefined, trackId: string, entry: YtCache
         .slice(0, keys.length - 150)
         .forEach(k => delete cache[k]);
     }
-    localStorage.setItem(scopedKey(userId, "yt_cache"), JSON.stringify(cache));
+    localStorage.setItem(scopedKey(userId, "yt_cache_v2"), JSON.stringify(cache));
   } catch { /* armazenamento indisponível */ }
 }
 
@@ -334,7 +334,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
               if (seed?.title) {
                 ytFreshRetried.current = true;
                 const q = cleanTrackQuery(seed.title, seed.artist || "");
-                void searchYouTubeTracks(q).then(res => {
+                void searchYouTubeTracks(q, undefined, seed.duration || 0).then(res => {
                   if (!ytActive.current) return;
                   const tried = new Set(ytCandidates.current.map(c => c.videoId));
                   const fresh = res.items.filter(item => !tried.has(item.videoId));
@@ -447,7 +447,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
           }
           if (known?.title) {
             const searchQuery = cleanTrackQuery(known.title, known.artist || "");
-            const result = await searchYouTubeTracks(searchQuery);
+            const result = await searchYouTubeTracks(searchQuery, undefined, known.duration || 0);
             if (ticket !== request.current) return;
             if (result.items.length > 0) {
               ytCandidates.current = result.items;

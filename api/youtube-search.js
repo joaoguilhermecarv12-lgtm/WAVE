@@ -3,7 +3,8 @@ import { json, params } from "../server/http.js";
 const cache = new Map();
 
 const JUNK_RE = /(#shorts|\btutorial\b|\blesson\b|\bpiano ?lesson\b|\bguitar ?lesson\b|\bhow to play\b|\bchord progression\b|\breaction\b|\breact\b|\bunboxing\b|\breview\b|\bprank\b|\bcover lesson\b|\bkaraoke instrumental test\b)/i;
-const MUSIC_BOOST_RE = /(\bofficial audio\b|\bofficial music video\b|\bofficial video\b|\blyric video\b|\blyrics\b|\báudio oficial\b|\bclipe oficial\b|\bletra\b|\b- topic\b)/i;
+const ALT_VERSION_RE = /\b(slowed|reverb|sped ?up|nightcore|8d|bass ?boosted|remix|mashup|karaoke|instrumental|parody|parodia|loop|1 ?hour|1 ?hora|ao vivo|live|acustic[oa]|acoustic|cover|medley|compilado|playlist)\b/i;
+const MUSIC_BOOST_RE = /(\bofficial audio\b|\bofficial music video\b|\bofficial video\b|\blyric video\b|\blyrics\b|\báudio oficial\b|\baudio oficial\b|\bclipe oficial\b|\bletra\b|\b- topic\b)/i;
 
 function decodeHtml(text) {
   return String(text || "")
@@ -30,12 +31,28 @@ function isJunk(title, channelTitle) {
   return hashtags >= 3;
 }
 
-function scoreCandidate(item) {
+function scoreCandidate(item, query, targetDuration = 0) {
   let score = 0;
-  if (MUSIC_BOOST_RE.test(`${item.title} ${item.channelTitle}`)) score += 4;
-  if (/\b-\s*topic$/i.test(item.channelTitle)) score += 3;
-  if (item.duration >= 90 && item.duration <= 480) score += 2;
-  if (item.duration > 600) score -= 2;
+  const text = `${item.title} ${item.channelTitle}`;
+  const lowerQ = query.toLowerCase();
+  if (MUSIC_BOOST_RE.test(text)) score += 4;
+  if (/\b-\s*topic$/i.test(item.channelTitle)) score += 4;
+  // Penalize altered versions (slowed/reverb/remix/live/cover/etc.) unless user explicitly asked for them.
+  const altMatch = ALT_VERSION_RE.exec(text);
+  if (altMatch && !lowerQ.includes(altMatch[1].toLowerCase())) {
+    score -= 6;
+  }
+  // Strongly reward videos matching the real track duration (when known from Deezer metadata).
+  if (targetDuration >= 60 && item.duration >= 60) {
+    const diff = Math.abs(item.duration - targetDuration);
+    if (diff <= 10) score += 6;
+    else if (diff <= 20) score += 4;
+    else if (diff <= 35) score += 1;
+    else if (diff > 60) score -= 5;
+  } else {
+    if (item.duration >= 90 && item.duration <= 420) score += 2;
+    if (item.duration > 600) score -= 3;
+  }
   return score;
 }
 
@@ -48,11 +65,14 @@ export default async function youtubeSearch(req, res) {
   if (!key) {
     return json(res, 503, { error: "YOUTUBE_API_KEY não configurada no servidor.", reason: "missing_api_key", items: [] });
   }
-  const q = (params(req).get("q") || "").replace(/\s+/g, " ").trim().slice(0, 160);
+  const p = params(req);
+  const q = (p.get("q") || "").replace(/\s+/g, " ").trim().slice(0, 160);
+  const rawDuration = Number(p.get("duration") || 0);
+  const targetDuration = Number.isFinite(rawDuration) && rawDuration >= 30 && rawDuration <= 1800 ? Math.round(rawDuration) : 0;
   if (q.length < 2) {
     return json(res, 400, { error: "Consulta inválida.", reason: "invalid_query", items: [] });
   }
-  const cacheKey = q.toLowerCase();
+  const cacheKey = `${q.toLowerCase()}:${targetDuration}`;
   const hit = cache.get(cacheKey);
   if (hit && hit.expires > Date.now()) {
     return json(res, 200, hit.value, true);
@@ -122,7 +142,7 @@ export default async function youtubeSearch(req, res) {
         const nonShorts = items.filter(i => i.duration === 0 || i.duration >= 60);
         if (nonShorts.length) items = nonShorts;
       }
-      items = items.sort((a, b) => scoreCandidate(b) - scoreCandidate(a)).slice(0, 5);
+      items = items.sort((a, b) => scoreCandidate(b, q, targetDuration) - scoreCandidate(a, q, targetDuration)).slice(0, 5);
     }
 
     if (!items.length) {

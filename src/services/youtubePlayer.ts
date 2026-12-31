@@ -87,9 +87,11 @@ export interface YouTubeSearchResponse {
   detail?: string;
 }
 
-export async function searchYouTubeTracks(query: string, signal?: AbortSignal): Promise<YouTubeSearchResponse> {
+export async function searchYouTubeTracks(query: string, signal?: AbortSignal, duration = 0): Promise<YouTubeSearchResponse> {
   try {
-    const response = await fetch(`/api/youtube-search?q=${encodeURIComponent(query)}`, {
+    const qs = new URLSearchParams({ q: query });
+    if (Number.isFinite(duration) && duration >= 30) qs.set("duration", String(Math.round(duration)));
+    const response = await fetch(`/api/youtube-search?${qs}`, {
       signal,
       headers: { Accept: "application/json" },
     });

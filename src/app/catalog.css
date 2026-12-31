@@ -285,6 +285,26 @@
 .lyrics-offset-bar button { padding: 3px 8px; border-radius: 999px; border: 1px solid #ffffff20; background: #ffffff0a; color: var(--ink); font-size: 11px; transition: background .15s ease; }
 .lyrics-offset-bar button:hover { background: #ffffff1a; }
 .lyrics-offset-val { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* Lock desktop player bar columns so changing track title length never shifts controls */
+@media (min-width: 761px) {
+  .wave-root .player-bar.liquid-glass {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 360px) minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .wave-root .player-bar .now-playing,
+  .wave-root .player-bar .now-open,
+  .wave-root .player-bar .player-right {
+    min-width: 0;
+    overflow: hidden;
+  }
+  .wave-root .player-bar .now-open { flex: 1; }
+  .wave-root .player-bar .now-open span { min-width: 0; overflow: hidden; }
+  .wave-root .player-bar .now-open strong,
+  .wave-root .player-bar .now-open small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wave-root .player-bar .player-center { min-width: 0; width: 100%; }
+  .wave-root .player-bar .progress { font-variant-numeric: tabular-nums; }
+}
 @media (max-width: 600px) {
   .playlist-editor-hero { grid-template-columns: 1fr; }
   .playlist-cover-preview { width: 140px; margin: 0 auto; }
