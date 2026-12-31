@@ -1,10 +1,11 @@
-import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { Disc3, Music2, Search, UserRound } from "lucide-react";
 import { useCatalogSearch } from "../services/musicApi";
-import { searchScore } from "./searchMatching";
+import { normalizeSearch, searchScore } from "./searchMatching";
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
 import { toExternalTrack } from "../services/externalAudio";
+import { searchYouTubeTracks, type YouTubeCandidate } from "../services/youtubePlayer";
 import { detailPath, go } from "./navigation";
 import { albumKey } from "./types";
 
@@ -16,10 +17,42 @@ export function WaveSearchBox() {
   const [value, setValue] = useState(savedQuery);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [ytItems, setYtItems] = useState<YouTubeCandidate[]>([]);
+  const [ytState, setYtState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const id = useId();
   const { data, state } = useCatalogSearch(open ? value : "");
-  const items = useMemo(() => {
+  const localAndDeezerCount = useMemo(() => {
     const q = value.trim();
+    if (q.length < 2) return 0;
+    const localHits = library.tracks.filter(t => Number.isFinite(searchScore(q, t.title, t.artist, t.album))).length;
+    const deezerHits = data.tracks.filter(t => Number.isFinite(searchScore(q, t.title, t.artist?.name || ""))).length;
+    return localHits + deezerHits;
+  }, [value, library.tracks, data.tracks]);
+
+  useEffect(() => {
+    const q = value.replace(/\s+/g, " ").trim();
+    if (!open || q.length < 2 || state === "loading" || (state === "ready" && localAndDeezerCount >= 2)) {
+      if (q.length < 2) { setYtItems([]); setYtState("idle"); }
+      return;
+    }
+    const controller = new AbortController();
+    setYtState("loading");
+    const timer = window.setTimeout(() => {
+      searchYouTubeTracks(q, controller.signal)
+        .then(res => {
+          if (controller.signal.aborted) return;
+          setYtItems(res.items || []);
+          setYtState("ready");
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) { setYtItems([]); setYtState("error"); }
+        });
+    }, 300);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [open, value, state, localAndDeezerCount]);
+
+  const items = useMemo(() => {
+    const q = value.replace(/\s+/g, " ").trim();
     if (q.length < 2) return [];
     const list: Suggestion[] = [];
     const add = (item: Omit<Suggestion, "score">, ...fields: string[]) => {
@@ -38,13 +71,34 @@ export function WaveSearchBox() {
       select: () => go(`/catalog/album/${a.id}`) }, a.title, a.artist?.name || "");
     for (const a of data.artists) add({ key: `deezer-artist-${a.id}`, kind: "artist", title: a.name, subtitle: "Artista · Deezer", cover: a.picture,
       select: () => go(`/catalog/artist/${a.id}`) }, a.name);
+    for (const yt of ytItems) {
+      add({
+        key: `yt-track-${yt.videoId}`,
+        kind: "track",
+        title: yt.title,
+        subtitle: `${yt.channelTitle || "YouTube"} · YouTube`,
+        cover: yt.thumbnail || `https://i.ytimg.com/vi/${yt.videoId}/mqdefault.jpg`,
+        select: () => player.playExternal({
+          id: `youtube:${yt.videoId}`,
+          title: yt.title,
+          artist: yt.channelTitle || "YouTube",
+          album: "YouTube",
+          duration: 0,
+          cover: yt.thumbnail || `https://i.ytimg.com/vi/${yt.videoId}/mqdefault.jpg`,
+          addedAt: Date.now(),
+          youtubeId: yt.videoId,
+          sourceType: "youtube",
+        }),
+      }, yt.title, yt.channelTitle || "");
+    }
     const seen = new Set<string>();
     return list.sort((a, b) => a.score - b.score).filter(x => {
-      const key = `${x.kind}:${x.title.toLocaleLowerCase()}:${x.subtitle.toLocaleLowerCase()}`;
+      const cleanTitle = normalizeSearch(x.title).replace(/\s*\(.*?\)\s*/g, " ").trim();
+      const key = `${x.kind}:${cleanTitle}`;
       if (seen.has(key)) return false;
       seen.add(key); return true;
     }).slice(0, 9);
-  }, [value, library.tracks, data, player.play]);
+  }, [value, library.tracks, data, ytItems, player.play, player.playExternal]);
   function close() { setOpen(false); setActive(-1); }
   function select(index: number) { items[index]?.select(); close(); }
   function submit() { go(value.trim() ? "/search?q=" + encodeURIComponent(value.trim()) : "/search"); close(); }
@@ -57,6 +111,7 @@ export function WaveSearchBox() {
     if (e.key === "Enter" && active >= 0 && open) { e.preventDefault(); select(active); }
   }
   const visible = open && value.trim().length >= 2;
+  const isSearching = state === "loading" || ytState === "loading";
   return <form className="catalog-search" role="search" onSubmit={e => { e.preventDefault(); submit(); }}
     onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) close(); }}>
     <Search size={17} aria-hidden="true" />
@@ -64,9 +119,9 @@ export function WaveSearchBox() {
       aria-activedescendant={visible && active >= 0 ? `${id}-${active}` : undefined} placeholder="Pesquisar" value={value}
       onFocus={() => setOpen(true)} onKeyDown={keyDown} onChange={e => { savedQuery = e.target.value; setValue(e.target.value); setOpen(true); setActive(-1); }} />
     {visible && <div className="search-suggestions" id={id} role="listbox" aria-label="Sugestões de pesquisa">
-      {state === "loading" && <p role="status">Pesquisando…</p>}
-      {state === "error" && <p role="status">Catálogo indisponível. A biblioteca local continua disponível.</p>}
-      {!items.length && state === "ready" && <p role="status">Nenhum resultado encontrado.</p>}
+      {isSearching && <p role="status">Buscando…</p>}
+      {state === "error" && !items.length && !isSearching && <p role="status">Catálogo indisponível. A biblioteca local continua disponível.</p>}
+      {!items.length && !isSearching && state !== "idle" && <p role="status">Nenhum resultado encontrado.</p>}
       {(["track", "album", "artist"] as const).map(kind => {
         const group = items.map((item, index) => ({ item, index })).filter(x => x.item.kind === kind);
         return group.length > 0 && <div role="group" aria-label={kind === "track" ? "Músicas" : kind === "album" ? "Álbuns" : "Artistas"} key={kind}>

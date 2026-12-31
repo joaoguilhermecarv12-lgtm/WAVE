@@ -73,6 +73,7 @@ export interface YouTubeCandidate {
   videoId: string;
   title: string;
   channelTitle: string;
+  thumbnail?: string;
 }
 
 export interface YouTubeSearchResponse {

@@ -19,7 +19,7 @@ const list = (value, map) => (Array.isArray(value) ? value : value?.data || []).
 export default async function deezer(req, res) {
   if (req.method !== "GET") { res.setHeader("Allow", "GET"); return json(res, 405, { error: "Método não permitido." }); }
   const p = params(req), type = p.get("type") || "chart", id = p.get("id") || "";
-  const q = (p.get("q") || "").trim().slice(0, 160);
+  const q = (p.get("q") || "").replace(/\s+/g, " ").trim().slice(0, 160);
   const category = p.get("category") || "track";
   if (!["chart", "search", "album", "artist", "track"].includes(type)) return json(res, 400, { error: "Tipo inválido." });
   if (type === "search" && (!q || !["track", "album", "artist"].includes(category))) return json(res, 400, { error: "Pesquisa inválida." });
@@ -29,7 +29,16 @@ export default async function deezer(req, res) {
   else if (type === "search") { url.pathname = `/search/${category}`; url.searchParams.set("q", q); url.searchParams.set("limit", "20"); }
   else url.pathname = `/${type}/${id}`;
   try {
-    const result = await upstream(url);
+    let result = await upstream(url);
+    if (type === "search" && category === "track" && q.includes(" ") && (!result.data?.data || result.data.data.length === 0)) {
+      const fallbackUrl = new URL("https://api.deezer.com/search");
+      fallbackUrl.searchParams.set("q", q);
+      fallbackUrl.searchParams.set("limit", "20");
+      const fallbackResult = await upstream(fallbackUrl).catch(() => null);
+      if (fallbackResult && fallbackResult.status < 400 && Array.isArray(fallbackResult.data?.data) && fallbackResult.data.data.length > 0) {
+        result = fallbackResult;
+      }
+    }
     if (result.status === 404) return json(res, 404, { error: "Item não encontrado." });
     if (result.status >= 400 || !result.data || result.data.error) return json(res, 502, { error: "Catálogo Deezer indisponível." });
     const d = result.data;
