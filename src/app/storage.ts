@@ -54,6 +54,16 @@ export async function saveLibrary(library: Library, userId?: string) {
   return write("state", "library", { ...device, tracks: library.tracks, history: library.history });
 }
 export const saveAudio = (id: string, blob: Blob) => write("audio", id, blob);
+export async function deleteAudio(id: string): Promise<void> {
+  const connection = await db();
+  return new Promise((resolve, reject) => {
+    const tx = connection.transaction("audio", "readwrite");
+    tx.objectStore("audio").delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
 export const localAudio: AudioSource = {
   async getAudio(id) {
     const blob = await read<Blob>("audio", id);

@@ -9,6 +9,8 @@ const localUrl = 'http://localhost:5173/login';
 // O executável distribuído ignora WAVE_DEV_URL.
 const url = (!app.isPackaged && process.env.WAVE_DEV_URL) || (process.argv.includes('--local') ? localUrl : productionUrl);
 let mainWindow = null;
+let minimizeToTray = false;
+let isQuitting = false;
 
 function sendUpdateStatus(payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -55,6 +57,12 @@ function createWindow() {
   contents.setWindowOpenHandler(({ url: target }) => {
     if (target.startsWith('https://')) void shell.openExternal(target);
     return { action: 'deny' };
+  });
+  mainWindow.on('close', event => {
+    if (minimizeToTray && !isQuitting) {
+      event.preventDefault();
+      mainWindow.hide();
+    }
   });
   mainWindow.on('closed', () => { mainWindow = null; });
   mainWindow.loadURL(url).catch(error => console.error('Não foi possível abrir o Wave:', error.message));
@@ -106,8 +114,12 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
     ipcMain.handle('wave:quit-and-install', () => {
-      if (autoUpdater && app.isPackaged) autoUpdater.quitAndInstall();
+      if (autoUpdater && app.isPackaged) { isQuitting = true; autoUpdater.quitAndInstall(); }
     });
+    ipcMain.handle('wave:set-minimize-to-tray', (_event, enabled) => {
+      minimizeToTray = Boolean(enabled);
+    });
+    app.on('before-quit', () => { isQuitting = true; });
     createWindow();
     setupAutoUpdater();
     app.on('activate', () => {

@@ -16,6 +16,7 @@ declare global {
       getVersion?: () => Promise<string>;
       checkForUpdates?: () => Promise<WaveUpdateStatus>;
       quitAndInstall?: () => Promise<void>;
+      setMinimizeToTray?: (enabled: boolean) => Promise<void>;
       onUpdateStatus?: (listener: (payload: WaveUpdateStatus) => void) => () => void;
     };
   }

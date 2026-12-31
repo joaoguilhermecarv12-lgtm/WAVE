@@ -33,11 +33,32 @@ export function mergeAccount(base: AccountData, local: AccountData, remote: Acco
 }
 
 export async function loadProfile(db: SupabaseClient, userId: string) {
-  const { data, error } = await db.from("wave_profiles").select("id,display_name,avatar_url").eq("id", userId).maybeSingle();
-  if (error) throw error;
+  const { data, error } = await db
+    .from("wave_profiles")
+    .select("id,display_name,avatar_url,username,settings,taste_profile,search_history,play_history")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) {
+    // Fallback compatível caso sync_and_settings.sql ainda não tenha sido rodado no Supabase.
+    const basic = await db.from("wave_profiles").select("id,display_name,avatar_url").eq("id", userId).maybeSingle();
+    if (basic.error) throw basic.error;
+    return basic.data;
+  }
   return data;
 }
-export async function saveProfile(db: SupabaseClient, userId: string, profile: { display_name?: string; avatar_url?: string }) {
+export async function saveProfile(
+  db: SupabaseClient,
+  userId: string,
+  profile: {
+    display_name?: string;
+    avatar_url?: string;
+    username?: string;
+    settings?: Record<string, unknown>;
+    taste_profile?: Record<string, unknown>;
+    search_history?: unknown[];
+    play_history?: unknown[];
+  }
+) {
   const { error } = await db.from("wave_profiles").upsert({ ...profile, id: userId, updated_at: new Date().toISOString() });
   if (error) throw error;
 }

@@ -7,7 +7,7 @@ import { describeYouTubeError, extractYouTubeId, loadYouTubeAPI, searchYouTubeTr
 import { loadSettings, type WaveSettings } from "./settings";
 import { useAuth } from "@/auth/AuthProvider";
 import { scopedKey } from "@/lib/userScope";
-import { getTopTasteArtists, recordTasteSignal } from "@/lib/tasteProfile";
+import { recordTasteSignal } from "@/lib/tasteProfile";
 
 const YT_CACHE_TTL = 24 * 60 * 60 * 1000;
 
@@ -118,7 +118,8 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   const [expanded, setExpanded] = useState(false);
   const external = useRef(new Map<string, Track>());
   const playHistory = useRef<string[]>(Array.isArray(restored.current?.history) ? restored.current!.history : []);
-  const settingsRef = useRef<WaveSettings>(loadSettings());
+  const autoplaySeed = useRef<{ artist: string; genre?: string; title: string } | null>(null);
+  const settingsRef = useRef<WaveSettings>(loadSettings(userId));
   const pendingResumeSeek = useRef<number>(Number(restored.current?.position) || 0);
   const restoredNotified = useRef(false);
   if (restored.current?.currentTrack && !external.current.has(restored.current.currentTrack.id)) {
@@ -136,10 +137,10 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   const getTrack = (id: string) => library.tracks.find(t => t.id === id) ?? external.current.get(id);
   const current = getTrack(currentId);
   useEffect(() => {
-    const syncSettings = () => { settingsRef.current = loadSettings(); };
+    const syncSettings = () => { settingsRef.current = loadSettings(userId); };
     window.addEventListener("wave-settings-updated", syncSettings);
     return () => window.removeEventListener("wave-settings-updated", syncSettings);
-  }, []);
+  }, [userId]);
   useEffect(() => {
     if (restored.current?.wasPlaying && restored.current.currentId && !restoredNotified.current) {
       restoredNotified.current = true;
@@ -550,11 +551,13 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
 
   async function autoplayRelated() {
     if (fetchingNext.current || !currentId) return;
-    const seed = getTrack(currentId);
+    const currentTrack = getTrack(currentId);
+    // Mantém a semente escolhida pelo usuário para não desviar de gênero/idioma após 2–3 músicas.
+    const seed = autoplaySeed.current || (currentTrack ? { artist: currentTrack.artist, genre: currentTrack.genre, title: currentTrack.title } : null);
     if (!seed) return;
     fetchingNext.current = true;
     try {
-      const seen = new Set([...playHistory.current, ...queue, currentId]);
+      const seen = new Set([...playHistory.current.slice(-30), ...queue.slice(-30), currentId]);
       const localCandidate = library.tracks.find(t => !seen.has(t.id) && (t.artist !== seed.artist && seed.genre && t.genre === seed.genre))
         || library.tracks.find(t => !seen.has(t.id) && t.artist === seed.artist)
         || library.tracks.find(t => !seen.has(t.id));
@@ -564,26 +567,26 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
         void play(localCandidate.id);
         return;
       }
-      // 1) Prefere catálogo musical real (Deezer metadata) para evitar vídeos curtos/não-musicais e variar artistas.
-      if (seed.artist) {
-        const dz = await fetch(`/api/catalog?type=search&category=track&q=${encodeURIComponent(seed.artist)}`)
+      // 1) Busca no catálogo musical (Deezer) ancorado no artista-semente e gênero para manter a vibe.
+      const seedQuery = seed.artist || seed.title;
+      if (seedQuery) {
+        const dz = await fetch(`/api/catalog?type=search&category=track&q=${encodeURIComponent(seedQuery)}`)
           .then(r => r.ok ? r.json() : null).catch(() => null);
         const candidates = Array.isArray(dz?.tracks)
           ? dz.tracks.filter((t: { id: number; duration?: number; artist?: { name?: string } }) =>
               !seen.has(`deezer:${t.id}`) && (!t.duration || t.duration >= 60))
           : [];
-        const diffArtist = candidates.filter((t: { artist?: { name?: string } }) =>
-          (t.artist?.name || "").toLowerCase() !== seed.artist.toLowerCase());
-        const pool = diffArtist.length ? diffArtist : candidates;
+        // Mistura músicas do artista-semente com feats/relacionados do mesmo nicho.
+        const pool = candidates.length ? candidates : [];
         if (pool.length) {
-          const match = pool[Math.floor(Math.random() * Math.min(pool.length, 6))];
+          const match = pool[Math.floor(Math.random() * Math.min(pool.length, 8))];
           const nextTrack: Track = {
             id: `deezer:${match.id}`,
             title: match.title,
             artist: match.artist?.name || seed.artist,
             album: match.album?.title || "",
             duration: match.duration || 0,
-            cover: match.album?.cover || seed.cover,
+            cover: match.album?.cover || currentTrack?.cover || "",
             addedAt: Date.now(),
             sourceType: "deezer",
           };
@@ -594,13 +597,11 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
           return;
         }
       }
-      // 2) Fallback: YouTube filtrado usando artista com afinidade quando disponível (sem ficar preso em um único canal).
-      const topTaste = getTopTasteArtists(userId, 4).filter(a => a !== (seed.artist || "").toLowerCase());
-      const ytSeed = topTaste.length && Math.random() < 0.45
-        ? topTaste[Math.floor(Math.random() * topTaste.length)]
-        : (seed.artist || seed.title);
-      const q = `${ytSeed} official audio`.trim();
-      const yt = await searchYouTubeTracks(q);
+      // 2) Fallback: YouTube filtrado ancorado no artista-semente / gênero.
+      const q = seed.genre
+        ? `${seed.artist} ${seed.genre} musicas parecidas`
+        : `${seed.artist || seed.title} official audio`;
+      const yt = await searchYouTubeTracks(q.trim(), undefined, currentTrack?.duration || 0);
       const nextYt = yt.items.find(item =>
         !seen.has(`youtube:${item.videoId}`) && (!item.duration || item.duration >= 60));
       if (nextYt) {
@@ -681,7 +682,11 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
       void play(queue[0]);
       return;
     }
-    // Sem próxima música manual na fila: busca automaticamente uma faixa parecida (Autoplay contínuo).
+    // Sem próxima música manual na fila: só puxa recomendada se Autoplay estiver ativo.
+    if (!settingsRef.current.autoplayEnabled) {
+      setPlaying(false);
+      return;
+    }
     void autoplayRelated();
   }
   stepRef.current = step;
@@ -720,8 +725,10 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
     playExternal: track => {
       if (currentId && currentId !== track.id) rememberPlayed(currentId);
       pendingResumeSeek.current = 0;
+      autoplaySeed.current = { artist: track.artist, genre: track.genre, title: track.title };
       external.current.set(track.id, track);
       recordTasteSignal(userId, "play", { artist: track.artist, genre: track.genre });
+      if (settingsRef.current.openNowPlayingOnPlay) setExpanded(true);
       // Persist track metadata in library so Histórico / Favoritas / Álbuns / Artistas always reflect played tracks.
       update(old => ({
         ...old,

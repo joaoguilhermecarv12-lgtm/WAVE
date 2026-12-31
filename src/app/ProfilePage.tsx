@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Heart, ListMusic, LogIn, LogOut, Music2, Save, UserRound } from "lucide-react";
+import { Heart, ListMusic, LogIn, LogOut, Mic2, Music2, Save, UserRound, Users } from "lucide-react";
 import { useAuth } from "@/auth/AuthProvider";
 import { useLibrary } from "./LibraryProvider";
 import { supabase } from "@/lib/supabase";
 import { loadProfile, saveProfile } from "@/services/waveCloud";
+import { getTopTasteArtists } from "@/lib/tasteProfile";
 import { go } from "./navigation";
 
 export function ProfilePage() {
@@ -11,8 +12,12 @@ export function ProfilePage() {
   const { library, notify } = useLibrary();
   const [displayName, setDisplayName] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [followingCount, setFollowingCount] = useState<number | null>(null);
+  const [followersCount, setFollowersCount] = useState<number | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(Boolean(user && supabase));
   const [saving, setSaving] = useState(false);
+
+  const topArtists = getTopTasteArtists(user?.id, 6);
 
   useEffect(() => {
     if (!user || !supabase) {
@@ -35,6 +40,16 @@ export function ProfilePage() {
         setAvatarUrl(user.user_metadata?.avatar_url || "");
       })
       .finally(() => { if (active) setLoadingProfile(false); });
+
+    void Promise.all([
+      supabase.from("wave_follows").select("*", { count: "exact", head: true }).eq("follower_id", user.id),
+      supabase.from("wave_follows").select("*", { count: "exact", head: true }).eq("following_id", user.id),
+    ]).then(([out, inc]) => {
+      if (!active) return;
+      if (!out.error) setFollowingCount(out.count ?? 0);
+      if (!inc.error) setFollowersCount(inc.count ?? 0);
+    }).catch(() => {});
+
     return () => { active = false; };
   }, [user]);
 
@@ -63,7 +78,7 @@ export function ProfilePage() {
       <div className="page-intro">
         <span className="eyebrow">Conta</span>
         <h1>Perfil</h1>
-        <p>{user ? "Gerencie seu nome e acompanhe sua biblioteca." : "Você está usando o modo visitante neste aparelho."}</p>
+        <p>{user ? "Gerencie seu nome, acompanhe seus artistas e conexões." : "Entre na sua conta para sincronizar seus dados."}</p>
       </div>
 
       <section className="profile-card liquid-glass">
@@ -72,14 +87,14 @@ export function ProfilePage() {
             {avatarUrl ? <img src={avatarUrl} alt={displayName || "Avatar"} /> : <span>{user ? initial : <UserRound size={26} />}</span>}
           </div>
           <div className="profile-identity">
-            <h2>{user ? (loadingProfile ? "Carregando…" : displayName || "Ouvinte Wave.") : "Modo visitante"}</h2>
-            <p>{user ? user.email : "Os dados ficam salvos apenas localmente neste navegador."}</p>
+            <h2>{user ? (loadingProfile ? "Carregando…" : displayName || "Ouvinte Wave.") : "Desconectado"}</h2>
+            <p>{user ? user.email : "Faça login para ver seu perfil."}</p>
           </div>
           <div className="profile-auth-action">
             {user ? (
               <button className="wave-secondary" onClick={leave}><LogOut size={15} /> Sair</button>
             ) : (
-              <button className="wave-primary" onClick={() => window.location.assign("/login")}><LogIn size={15} /> Entrar / Criar conta</button>
+              <button className="wave-primary" onClick={() => window.location.assign("/login")}><LogIn size={15} /> Entrar</button>
             )}
           </div>
         </div>
@@ -95,10 +110,10 @@ export function ProfilePage() {
             <strong>{library.playlists.length}</strong>
             <span>Playlists</span>
           </button>
-          <button className="profile-stat" onClick={() => go("/tracks")}>
-            <Music2 size={18} />
-            <strong>{library.tracks.length}</strong>
-            <span>Músicas</span>
+          <button className="profile-stat" onClick={() => go("/friends")}>
+            <Users size={18} />
+            <strong>{followingCount !== null ? `${followingCount} / ${followersCount ?? 0}` : "—"}</strong>
+            <span>Seguindo / Seg.</span>
           </button>
         </div>
 
@@ -118,6 +133,22 @@ export function ProfilePage() {
               <Save size={15} /> {saving ? "Salvando…" : "Salvar nome"}
             </button>
           </form>
+        )}
+
+        {topArtists.length > 0 && (
+          <div className="profile-top-artists">
+            <div className="playlist-section-head">
+              <strong><Mic2 size={14} style={{ display: "inline", marginRight: 6 }} /> Artistas mais ouvidos</strong>
+              <span className="muted">Seu perfil musical</span>
+            </div>
+            <div className="playlist-chips">
+              {topArtists.map(artist => (
+                <button key={artist} type="button" className="playlist-chip" onClick={() => go(`/search?q=${encodeURIComponent(artist)}`)}>
+                  <Music2 size={12} /> {artist}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
       </section>
     </div>

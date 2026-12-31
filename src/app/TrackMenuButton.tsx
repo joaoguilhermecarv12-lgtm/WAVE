@@ -8,6 +8,7 @@ import { usePlayer } from "./PlayerProvider";
 import { useUI } from "./UIProvider";
 import { useAuth } from "@/auth/AuthProvider";
 import { recordTasteSignal } from "@/lib/tasteProfile";
+import { downloadTrackOffline, isDownloaded, removeDownload } from "@/lib/downloads";
 import { detailPath, go } from "./navigation";
 import type { Track } from "./types";
 
@@ -153,8 +154,17 @@ export function TrackMenuButton({ track, isLocal = false, className = "", onBefo
       <button type="button" className="track-menu-item" onClick={run(goToArtist)}>
         <UserRound size={16} /><span>Ir para o artista</span>
       </button>
-      <button type="button" className="track-menu-item is-disabled" disabled aria-disabled="true" onClick={stop}>
-        <Download size={16} /><span>Baixar offline</span><small className="track-menu-badge">Em breve</small>
+      <button type="button" className="track-menu-item" onClick={run(() => {
+        if (isDownloaded(user?.id, track.id)) {
+          void removeDownload(user?.id, track.id).then(() => notify("Download removido."));
+        } else {
+          notify("Verificando download offline…");
+          void downloadTrackOffline(user?.id, track).then(res => {
+            notify(res.ok ? `"${track.title}" salva para ouvir offline.` : (res.reason || "Download indisponível."));
+          });
+        }
+      })}>
+        <Download size={16} /><span>{isDownloaded(user?.id, track.id) ? "Remover download" : "Baixar offline"}</span>
       </button>
       <button type="button" className="track-menu-item" onClick={run(shareTrack)}>
         <Share2 size={16} /><span>Copiar link / Compartilhar</span>

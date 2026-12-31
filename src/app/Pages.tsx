@@ -48,13 +48,27 @@ export function ExplorePage() {
   </div>;
 }
 export { SearchExperience as SearchPage } from "./SearchExperience";
+import { useAuth } from "@/auth/AuthProvider";
+import { listDownloads } from "@/lib/downloads";
+
 export function LibraryPage({ initialTab = "Músicas" }: { initialTab?: string }) {
   const { library } = useLibrary();
+  const { user } = useAuth();
   const { albums, artists, recent } = useCollections();
   const ui = useUI();
   const [tab, setTab] = useState(initialTab);
-  const tabs = ["Músicas", "Favoritas", "Álbuns", "Artistas", "Playlists", "Histórico"];
-  const selected = tab === "Favoritas" ? library.tracks.filter(t => library.favorites.includes(t.id)) : tab === "Histórico" ? recent : library.tracks;
+  const [downloads, setDownloads] = useState(() => listDownloads(user?.id));
+  useEffect(() => {
+    const sync = () => setDownloads(listDownloads(user?.id));
+    sync();
+    window.addEventListener("wave-downloads-updated", sync);
+    return () => window.removeEventListener("wave-downloads-updated", sync);
+  }, [user?.id]);
+  const tabs = ["Músicas", "Favoritas", "Downloads", "Álbuns", "Artistas", "Playlists", "Histórico"];
+  const selected = tab === "Favoritas" ? library.tracks.filter(t => library.favorites.includes(t.id))
+    : tab === "Downloads" ? downloads
+    : tab === "Histórico" ? recent
+    : library.tracks;
   return <div className="page-content"><div className="page-intro"><span className="eyebrow">Coleção pessoal</span><h1>Biblioteca</h1><p>Suas músicas e suas seleções em um só lugar.</p></div>
     <div className="tabs">{tabs.map(t => <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{t}</button>)}</div>
     <div className="section-title"><h2>{tab}</h2><button className="wave-secondary" onClick={tab === "Playlists" ? () => ui.playlist() : ui.importFiles}>{tab === "Playlists" ? "Nova playlist" : "Importar músicas"}</button></div>

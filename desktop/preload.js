@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('waveDesktop', {
   getVersion: () => ipcRenderer.invoke('wave:get-version'),
   checkForUpdates: () => ipcRenderer.invoke('wave:check-update'),
   quitAndInstall: () => ipcRenderer.invoke('wave:quit-and-install'),
+  setMinimizeToTray: enabled => ipcRenderer.invoke('wave:set-minimize-to-tray', Boolean(enabled)),
   onUpdateStatus: listener => {
     const handler = (_event, payload) => listener(payload);
     ipcRenderer.on('wave:update-status', handler);
