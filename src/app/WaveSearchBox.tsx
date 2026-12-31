@@ -9,39 +9,44 @@ import { searchYouTubeTracks, type YouTubeCandidate } from "../services/youtubeP
 import { TrackMenuButton } from "./TrackMenuButton";
 import { detailPath, go } from "./navigation";
 import { albumKey, type Track } from "./types";
+import { useAuth } from "@/auth/AuthProvider";
+import { scopedKey } from "@/lib/userScope";
+import { recordTasteSignal } from "@/lib/tasteProfile";
 
 type Suggestion = { key: string; kind: "track" | "album" | "artist"; title: string; subtitle: string; cover: string; score: number; select: () => void; track?: Track; isLocal?: boolean };
-const SEARCH_HISTORY_KEY = "wave_search_history";
 const MAX_SEARCH_HISTORY = 15;
 
-function readSearchHistory(): Track[] {
+function readSearchHistory(userId?: string): Track[] {
   try {
-    const raw = localStorage.getItem(SEARCH_HISTORY_KEY);
+    const raw = localStorage.getItem(scopedKey(userId, "search_history"));
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed.slice(0, MAX_SEARCH_HISTORY) : [];
   } catch { return []; }
 }
 
-function writeSearchHistory(list: Track[]) {
+function writeSearchHistory(userId: string | undefined, list: Track[]) {
   try {
-    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(list.slice(0, MAX_SEARCH_HISTORY)));
+    localStorage.setItem(scopedKey(userId, "search_history"), JSON.stringify(list.slice(0, MAX_SEARCH_HISTORY)));
   } catch { /* armazenamento indisponível */ }
 }
 
-function pushSearchHistory(track: Track): Track[] {
-  const next = [track, ...readSearchHistory().filter(t => t.id !== track.id)].slice(0, MAX_SEARCH_HISTORY);
-  writeSearchHistory(next);
+function pushSearchHistory(userId: string | undefined, track: Track): Track[] {
+  const next = [track, ...readSearchHistory(userId).filter(t => t.id !== track.id)].slice(0, MAX_SEARCH_HISTORY);
+  writeSearchHistory(userId, next);
   return next;
 }
 
 let savedQuery = "";
 export function WaveSearchBox() {
   const { library } = useLibrary();
+  const { user } = useAuth();
+  const userId = user?.id;
   const player = usePlayer();
   const [value, setValue] = useState(savedQuery);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const [history, setHistory] = useState<Track[]>(readSearchHistory);
+  const [history, setHistory] = useState<Track[]>(() => readSearchHistory(userId));
+  useEffect(() => { setHistory(readSearchHistory(userId)); }, [userId]);
   const [ytItems, setYtItems] = useState<YouTubeCandidate[]>([]);
   const [ytState, setYtState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const id = useId();
@@ -132,20 +137,27 @@ export function WaveSearchBox() {
   function close() { setOpen(false); setActive(-1); }
   function select(index: number) {
     const item = items[index];
-    if (item?.track) setHistory(pushSearchHistory(item.track));
+    if (item?.track) {
+      setHistory(pushSearchHistory(userId, item.track));
+      recordTasteSignal(userId, "search", { artist: item.track.artist, query: value });
+    }
     item?.select();
     close();
   }
   function removeHistoryItem(trackId: string) {
-    const next = readSearchHistory().filter(t => t.id !== trackId);
-    writeSearchHistory(next);
+    const next = readSearchHistory(userId).filter(t => t.id !== trackId);
+    writeSearchHistory(userId, next);
     setHistory(next);
   }
   function clearHistory() {
-    writeSearchHistory([]);
+    writeSearchHistory(userId, []);
     setHistory([]);
   }
-  function submit() { go(value.trim() ? "/search?q=" + encodeURIComponent(value.trim()) : "/search"); close(); }
+  function submit() {
+    if (value.trim()) recordTasteSignal(userId, "search", { query: value.trim() });
+    go(value.trim() ? "/search?q=" + encodeURIComponent(value.trim()) : "/search");
+    close();
+  }
   function keyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Escape") { e.preventDefault(); close(); e.currentTarget.blur(); }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -163,7 +175,7 @@ export function WaveSearchBox() {
     <Search size={17} aria-hidden="true" />
     <input role="combobox" aria-label="Pesquisar músicas" aria-autocomplete="list" aria-expanded={visible} aria-controls={visible ? id : undefined}
       aria-activedescendant={showResults && active >= 0 ? `${id}-${active}` : undefined} placeholder="Pesquisar" value={value}
-      onFocus={() => { setHistory(readSearchHistory()); setOpen(true); }} onKeyDown={keyDown} onChange={e => { savedQuery = e.target.value; setValue(e.target.value); setOpen(true); setActive(-1); }} />
+      onFocus={() => { setHistory(readSearchHistory(userId)); setOpen(true); }} onKeyDown={keyDown} onChange={e => { savedQuery = e.target.value; setValue(e.target.value); setOpen(true); setActive(-1); }} />
     {showHistory && <div className="search-suggestions" id={id} role="listbox" aria-label="Histórico de pesquisa">
       <div className="suggestion-heading" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <span>Pesquisadas recentemente</span>
@@ -171,7 +183,7 @@ export function WaveSearchBox() {
       </div>
       {history.map(t => (
         <div role="option" key={`hist-${t.id}`} className="suggestion-option" onMouseDown={e => e.preventDefault()}
-          onClick={() => { setHistory(pushSearchHistory(t)); player.playExternal(t); close(); }}>
+          onClick={() => { setHistory(pushSearchHistory(userId, t)); player.playExternal(t); close(); }}>
           {t.cover ? <img src={t.cover} alt="" /> : <span className="suggestion-cover"><Music2 /></span>}
           <span><strong>{t.title}</strong><small>{t.artist}</small></span>
           <TrackMenuButton track={t} className="suggestion-menu-btn" onRemoveHistory={() => removeHistoryItem(t.id)} />

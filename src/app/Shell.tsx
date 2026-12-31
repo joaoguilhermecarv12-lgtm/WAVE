@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   AudioLines, Clock3, Compass, Disc3, Expand, Heart, Home, LibraryBig, ListMusic,
-  ListVideo, LogOut, Mic2, Music2, Plus, Radio, Search, Settings, UserRound,
+  ListVideo, LogOut, Mic2, Music2, Plus, Radio, Search, Settings, UserRound, Users,
 } from "lucide-react";
 import { AlbumsPage, ArtistsPage, ExplorePage, HomePage, LibraryPage, PlaylistsPage, RadioPage, RecentPage, SearchPage, TracksPage } from "./Pages";
 import { ProfilePage } from "./ProfilePage";
 import { SettingsPage } from "./SettingsPage";
+import { FriendsPage } from "./FriendsPage";
 import { DetailPage } from "./DetailPage";
 import { PlayerBar, QueueDialog } from "./PlayerBar";
 import { useLibrary } from "./LibraryProvider";
@@ -91,14 +92,14 @@ export function Shell() {
     "/search": <SearchPage />, "/library": <LibraryPage />, "/favorites": <LibraryPage initialTab="Favoritas" />,
     "/saved-albums": <LibraryPage initialTab="Álbuns" />, "/recent": <RecentPage />,
     "/artists": <ArtistsPage />, "/albums": <AlbumsPage />, "/tracks": <TracksPage />, "/playlists": <PlaylistsPage />,
-    "/profile": <ProfilePage />, "/settings": <SettingsPage />,
+    "/profile": <ProfilePage />, "/settings": <SettingsPage />, "/friends": <FriendsPage />,
   };
   function links(items: typeof main) {
     return items.filter(item => item.path !== "/search").map(({ path: target, label, icon: Icon }) => <button key={target}
       className={`nav-item ${path === target ? "active" : ""}`} aria-current={path === target ? "page" : undefined}
       onClick={() => { go(target); if (target === "/search") requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".search-field-glass input")?.focus()); }}><Icon size={17} /><span>{label}</span></button>);
   }
-  const title = path === "/profile" ? "Perfil" : path === "/settings" ? "Configurações" : [...main, ...collection].find(i => i.path === path)?.label || "Coleção";
+  const title = path === "/profile" ? "Perfil" : path === "/settings" ? "Configurações" : path === "/friends" ? "Amigos" : [...main, ...collection].find(i => i.path === path)?.label || "Coleção";
   return <div className="wave-app aura-shell">
     <aside className="wave-sidebar liquid-glass">
       <div className="aura-brand"><span className="aura-mark"><AudioLines size={20} /></span><strong>Wave.</strong><small>HI-RES</small></div>
@@ -115,6 +116,7 @@ export function Shell() {
         <div className="nav-divider" /><span className="side-caption">Mais</span>
         <button className="nav-item" onClick={() => go("/radio")}><Radio size={16} />Rádio</button>
         <button className="nav-item" onClick={() => go("/tracks")}><Music2 size={16} />Músicas</button>
+        <button className={`nav-item ${path === "/friends" ? "active" : ""}`} onClick={() => go("/friends")}><Users size={16} />Amigos</button>
         <button className={`nav-item ${path === "/profile" ? "active" : ""}`} onClick={() => go("/profile")}><UserRound size={16} />Perfil</button>
         <button className={`nav-item ${path === "/settings" ? "active" : ""}`} onClick={() => go("/settings")}><Settings size={16} />Configurações</button>
         {user && <button className="nav-item" onClick={leave}><LogOut size={16} />Sair</button>}

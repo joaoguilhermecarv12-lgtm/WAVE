@@ -5,9 +5,10 @@ import type { Track } from "./types";
 import { resolveExternalAudio } from "../services/externalAudio";
 import { describeYouTubeError, extractYouTubeId, loadYouTubeAPI, searchYouTubeTracks, type YouTubeCandidate, type YTPlayerInstance } from "../services/youtubePlayer";
 import { loadSettings, type WaveSettings } from "./settings";
+import { useAuth } from "@/auth/AuthProvider";
+import { scopedKey } from "@/lib/userScope";
+import { getTopTasteArtists, recordTasteSignal } from "@/lib/tasteProfile";
 
-const PLAYER_STATE_KEY = "wave_player_state";
-const YT_CACHE_KEY = "wave_yt_cache";
 const YT_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 type YtCacheEntry = {
@@ -18,16 +19,16 @@ type YtCacheEntry = {
   resolvedAt: number;
 };
 
-function readYtCache(): Record<string, YtCacheEntry> {
+function readYtCache(userId?: string): Record<string, YtCacheEntry> {
   try {
-    const raw = localStorage.getItem(YT_CACHE_KEY);
+    const raw = localStorage.getItem(scopedKey(userId, "yt_cache"));
     return raw ? (JSON.parse(raw) as Record<string, YtCacheEntry>) : {};
   } catch { return {}; }
 }
 
-function saveYtCache(trackId: string, entry: YtCacheEntry) {
+function saveYtCache(userId: string | undefined, trackId: string, entry: YtCacheEntry) {
   try {
-    const cache = readYtCache();
+    const cache = readYtCache(userId);
     cache[trackId] = entry;
     const keys = Object.keys(cache);
     if (keys.length > 150) {
@@ -35,7 +36,7 @@ function saveYtCache(trackId: string, entry: YtCacheEntry) {
         .slice(0, keys.length - 150)
         .forEach(k => delete cache[k]);
     }
-    localStorage.setItem(YT_CACHE_KEY, JSON.stringify(cache));
+    localStorage.setItem(scopedKey(userId, "yt_cache"), JSON.stringify(cache));
   } catch { /* armazenamento indisponível */ }
 }
 
@@ -61,9 +62,9 @@ type SavedPlayerState = {
   wasPlaying: boolean;
 };
 
-function readSavedPlayerState(): SavedPlayerState | null {
+function readSavedPlayerState(userId?: string): SavedPlayerState | null {
   try {
-    const raw = localStorage.getItem(PLAYER_STATE_KEY);
+    const raw = localStorage.getItem(scopedKey(userId, "player_state"));
     if (!raw) return null;
     return JSON.parse(raw) as SavedPlayerState;
   } catch { return null; }
@@ -88,6 +89,7 @@ export function usePlayer() {
 }
 export function PlayerProvider({ children, source }: { children: ReactNode; source?: AudioSource }) {
   const { library, update, notify } = useLibrary();
+  const userId = useAuth().user?.id;
   const element = useRef<HTMLAudioElement>(null);
   const ytContainer = useRef<HTMLDivElement>(null);
   const ytPlayer = useRef<YTPlayerInstance | null>(null);
@@ -98,7 +100,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   const objectUrl = useRef("");
   const request = useRef(0);
   const restored = useRef<SavedPlayerState | null>(null);
-  if (restored.current === null) restored.current = readSavedPlayerState();
+  if (restored.current === null) restored.current = readSavedPlayerState(userId);
   const [currentId, setCurrentId] = useState(() => restored.current?.currentId || "");
   const [queue, setQueue] = useState<string[]>(() => Array.isArray(restored.current?.queue) ? restored.current!.queue : []);
   const [playing, setPlaying] = useState(false);
@@ -158,7 +160,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
           repeat,
           wasPlaying: playing,
         };
-        localStorage.setItem(PLAYER_STATE_KEY, JSON.stringify(snapshot));
+        localStorage.setItem(scopedKey(userId, "player_state"), JSON.stringify(snapshot));
       } catch { /* armazenamento indisponível */ }
     };
     const timer = window.setTimeout(save, 400);
@@ -339,7 +341,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
                   if (fresh.length > 0) {
                     ytCandidates.current = fresh;
                     ytCandidateIndex.current = 0;
-                    saveYtCache(currentId, {
+                    saveYtCache(userId, currentId, {
                       videoId: fresh[0].videoId,
                       candidateVideoIds: fresh.map(x => x.videoId),
                       source: "youtube",
@@ -408,7 +410,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
         } catch {
           if (ticket !== request.current) return;
           // Sem EXTERNAL_AUDIO_API_URL, tenta reproduzir a faixa completa via YouTube IFrame oficial se houver youtube_id conhecido.
-          const cached = readYtCache()[id];
+          const cached = readYtCache(userId)[id];
           const freshCache = cached && (Date.now() - cached.resolvedAt) < YT_CACHE_TTL ? cached : null;
           let videoId = known?.youtubeId || freshCache?.videoId || extractYouTubeId(known?.id?.startsWith("youtube:") ? known.id.slice(8) : "");
           if (!videoId && known?.title) {
@@ -451,7 +453,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
               ytCandidates.current = result.items;
               ytCandidateIndex.current = 0;
               ytFreshRetried.current = true;
-              saveYtCache(id, {
+              saveYtCache(userId, id, {
                 videoId: result.items[0].videoId,
                 candidateVideoIds: result.items.map(i => i.videoId),
                 source: "youtube",
@@ -582,8 +584,12 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
           return;
         }
       }
-      // 2) Fallback: YouTube filtrado (sem Shorts < 60s, sem tutoriais/hashtags, com HTML decodificado).
-      const q = `${seed.artist || seed.title} official audio`.trim();
+      // 2) Fallback: YouTube filtrado usando artista com afinidade quando disponível (sem ficar preso em um único canal).
+      const topTaste = getTopTasteArtists(userId, 4).filter(a => a !== (seed.artist || "").toLowerCase());
+      const ytSeed = topTaste.length && Math.random() < 0.45
+        ? topTaste[Math.floor(Math.random() * topTaste.length)]
+        : (seed.artist || seed.title);
+      const q = `${ytSeed} official audio`.trim();
       const yt = await searchYouTubeTracks(q);
       const nextYt = yt.items.find(item =>
         !seen.has(`youtube:${item.videoId}`) && (!item.duration || item.duration >= 60));
@@ -617,6 +623,13 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
       if (ytActive.current && ytPlayer.current) { ytPlayer.current.seekTo(0, true); ytPlayer.current.playVideo(); return; }
       if (element.current) { element.current.currentTime = 0; void element.current.play().catch(() => notify("Falha na reprodução.")); }
       return;
+    }
+    if (ended) {
+      const done = getTrack(currentId);
+      if (done) recordTasteSignal(userId, "complete", { artist: done.artist, genre: done.genre });
+    } else if (direction > 0 && position > 0 && position < 20) {
+      const skipped = getTrack(currentId);
+      if (skipped) recordTasteSignal(userId, "skip", { artist: skipped.artist, genre: skipped.genre });
     }
     if (direction < 0) {
       // Voltar sempre retorna para a última música escutada no histórico.
@@ -696,6 +709,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
       if (currentId && currentId !== track.id) rememberPlayed(currentId);
       pendingResumeSeek.current = 0;
       external.current.set(track.id, track);
+      recordTasteSignal(userId, "play", { artist: track.artist, genre: track.genre });
       // Persist track metadata in library so Histórico / Favoritas / Álbuns / Artistas always reflect played tracks.
       update(old => ({
         ...old,

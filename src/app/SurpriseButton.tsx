@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Shuffle } from "lucide-react";
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
+import { useAuth } from "@/auth/AuthProvider";
+import { getTopTasteArtists } from "@/lib/tasteProfile";
 import { getChart } from "../services/musicApi";
 import { toExternalTrack } from "../services/externalAudio";
 import { searchYouTubeTracks } from "../services/youtubePlayer";
@@ -17,6 +19,7 @@ const SURPRISE_QUERIES = [
 
 export function SurpriseButton() {
   const { library, notify } = useLibrary();
+  const { user } = useAuth();
   const player = usePlayer();
   const [loading, setLoading] = useState(false);
 
@@ -26,6 +29,29 @@ export function SurpriseButton() {
     try {
       const recent = new Set(library.history.slice(0, 12));
       if (player.current) recent.add(player.current.id);
+
+      // 0) Usa perfil de afinidade (artistas com maior pontuação) em ~50% das descobertas.
+      const topArtists = getTopTasteArtists(user?.id, 4);
+      if (topArtists.length && Math.random() < 0.6) {
+        const tasteArtist = topArtists[Math.floor(Math.random() * topArtists.length)];
+        const yt = await searchYouTubeTracks(`${tasteArtist} official audio`);
+        const ytChoices = yt.items.filter(item => !recent.has(`youtube:${item.videoId}`) && (!item.duration || item.duration >= 60));
+        if (ytChoices.length) {
+          const picked = ytChoices[Math.floor(Math.random() * ytChoices.length)];
+          player.playExternal({
+            id: `youtube:${picked.videoId}`,
+            title: picked.title,
+            artist: picked.channelTitle || tasteArtist,
+            album: "Descoberta Wave.",
+            duration: picked.duration || 0,
+            cover: picked.thumbnail || `https://i.ytimg.com/vi/${picked.videoId}/mqdefault.jpg`,
+            addedAt: Date.now(),
+            youtubeId: picked.videoId,
+            sourceType: "youtube",
+          });
+          return;
+        }
+      }
 
       // 1) Tenta buscar uma faixa em alta no catálogo Deezer (metadados) fora do histórico recente.
       try {

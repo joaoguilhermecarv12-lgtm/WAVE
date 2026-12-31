@@ -6,6 +6,8 @@ import {
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
 import { useUI } from "./UIProvider";
+import { useAuth } from "@/auth/AuthProvider";
+import { recordTasteSignal } from "@/lib/tasteProfile";
 import { detailPath, go } from "./navigation";
 import type { Track } from "./types";
 
@@ -19,6 +21,7 @@ type TrackMenuProps = {
 
 export function TrackMenuButton({ track, isLocal = false, className = "", onBeforeOpen, onRemoveHistory }: TrackMenuProps) {
   const { library, update, notify } = useLibrary();
+  const { user } = useAuth();
   const player = usePlayer();
   const ui = useUI();
   const [open, setOpen] = useState(false);
@@ -85,6 +88,7 @@ export function TrackMenuButton({ track, isLocal = false, className = "", onBefo
     old.tracks.some(t => t.id === track.id) ? old.tracks : [track, ...old.tracks];
 
   const toggleFavorite = () => {
+    if (!favorite) recordTasteSignal(user?.id, "favorite", { artist: track.artist, genre: track.genre });
     update(old => ({
       ...old,
       tracks: favorite ? old.tracks : ensureInLibrary(old),
