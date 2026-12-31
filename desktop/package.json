@@ -12,7 +12,14 @@
   "build": {
     "appId": "app.wave.desktop",
     "productName": "Wave.",
-    "protocols": [{ "name": "Wave", "schemes": ["wave"] }],
+    "protocols": [
+      {
+        "name": "Wave",
+        "schemes": [
+          "wave"
+        ]
+      }
+    ],
     "directories": {
       "output": "dist"
     },
@@ -42,5 +49,8 @@
   "devDependencies": {
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }
