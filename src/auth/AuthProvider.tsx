@@ -4,10 +4,42 @@ import { supabase } from "@/lib/supabase";
 import { setGuest } from "./guest";
 import { finishDesktopGoogle, startDesktopGoogle } from "./desktopOAuth";
 
+const PENDING_OTP_KEY = "wave_pending_otp_email";
+
+export function getPendingOtpEmail(): string {
+  try { return localStorage.getItem(PENDING_OTP_KEY) || ""; } catch { return ""; }
+}
+export function setPendingOtpEmail(email: string) {
+  try {
+    const clean = email.trim();
+    if (clean) localStorage.setItem(PENDING_OTP_KEY, clean);
+    else localStorage.removeItem(PENDING_OTP_KEY);
+  } catch { /* armazenamento indisponível */ }
+}
+export function clearPendingOtpEmail() {
+  setPendingOtpEmail("");
+}
+
+function isConfirmedSession(next: Session | null): boolean {
+  if (!next?.user) return false;
+  const provider = next.user.app_metadata?.provider;
+  if (provider && provider !== "email") return true;
+  return Boolean(next.user.email_confirmed_at);
+}
+
 export class EmailNotConfirmedError extends Error {
   constructor() {
     super("Seu e-mail ainda não foi confirmado. Digite o código de 6 dígitos enviado ou reenvie o código.");
     this.name = "EmailNotConfirmedError";
+  }
+}
+
+export class EmailPendingOtpError extends Error {
+  email: string;
+  constructor(email: string, message = "Esse e-mail ainda não foi confirmado. Reenviamos um novo código para você finalizar o cadastro.") {
+    super(message);
+    this.name = "EmailPendingOtpError";
+    this.email = email;
   }
 }
 
@@ -51,7 +83,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
     const apply = (next: Session | null) => {
       if (!active) return;
-      if (next) setGuest(false);
+      if (next && !isConfirmedSession(next)) {
+        if (next.user.email) setPendingOtpEmail(next.user.email);
+        setSession(null);
+        setLoading(false);
+        return;
+      }
+      if (next) {
+        clearPendingOtpEmail();
+        setGuest(false);
+      }
       setSession(next); setLoading(false);
     };
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
@@ -68,19 +109,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: Auth = {
     session, user: session?.user ?? null, loading, recovering,
     async signIn(email, password) {
-      const { error } = await client().auth.signInWithPassword({ email, password });
+      const cleanEmail = email.trim();
+      const { data, error } = await client().auth.signInWithPassword({ email: cleanEmail, password });
       if (error) {
-        if (/email not confirmed/i.test(error.message)) throw new EmailNotConfirmedError();
+        if (/email not confirmed/i.test(error.message)) {
+          setPendingOtpEmail(cleanEmail);
+          await client().auth.resend({ type: "signup", email: cleanEmail }).catch(() => {});
+          throw new EmailPendingOtpError(cleanEmail);
+        }
         if (/invalid login credentials/i.test(error.message)) {
           throw new Error("E-mail ou senha inválidos. Se você criou a conta com Google, clique em \"Continue with Google\" ou redefina sua senha.");
         }
         throw new Error("E-mail ou senha inválidos.");
       }
+      if (data.session && !isConfirmedSession(data.session)) {
+        await client().auth.signOut({ scope: "local" }).catch(() => {});
+        setPendingOtpEmail(cleanEmail);
+        await client().auth.resend({ type: "signup", email: cleanEmail }).catch(() => {});
+        throw new EmailPendingOtpError(cleanEmail);
+      }
+      clearPendingOtpEmail();
     },
     async signUp(email, password, displayName) {
       const name = displayName.trim();
+      const cleanEmail = email.trim();
+      const handleExisting = async () => {
+        const { error: resendErr } = await client().auth.resend({ type: "signup", email: cleanEmail });
+        if (!resendErr) {
+          setPendingOtpEmail(cleanEmail);
+          throw new EmailPendingOtpError(cleanEmail);
+        }
+        if (/rate limit|too many/i.test(resendErr.message)) {
+          setPendingOtpEmail(cleanEmail);
+          throw new EmailPendingOtpError(cleanEmail, "Esse e-mail já iniciou um cadastro e aguarda confirmação. Digite o código enviado ou aguarde alguns instantes para reenviar.");
+        }
+        throw new EmailAlreadyRegisteredError();
+      };
       const { data, error } = await client().auth.signUp({
-        email,
+        email: cleanEmail,
         password,
         options: {
           data: { name, full_name: name },
@@ -88,7 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (error) {
         if (/already registered|already exists|user already/i.test(error.message)) {
-          throw new EmailAlreadyRegisteredError();
+          await handleExisting();
         }
         if (/password/i.test(error.message)) {
           throw new Error("Use uma senha mais forte (mínimo de 6 caracteres).");
@@ -98,16 +164,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         throw new Error("Não foi possível criar a conta. Tente novamente.");
       }
-      // Quando a confirmação de e-mail está ativa, o Supabase retorna identities vazio para e-mails já cadastrados (ex.: via Google).
+      // Quando a confirmação de e-mail está ativa, o Supabase retorna identities vazio para e-mails já cadastrados.
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        throw new EmailAlreadyRegisteredError();
+        await handleExisting();
       }
-      return { needsConfirmation: !data.session };
+      if (data.session && !isConfirmedSession(data.session)) {
+        await client().auth.signOut({ scope: "local" }).catch(() => {});
+        setPendingOtpEmail(cleanEmail);
+        return { needsConfirmation: true };
+      }
+      if (!data.session || !data.user?.email_confirmed_at) {
+        setPendingOtpEmail(cleanEmail);
+        return { needsConfirmation: true };
+      }
+      clearPendingOtpEmail();
+      return { needsConfirmation: false };
     },
     async verifySignupOtp(email, token) {
+      const cleanEmail = email.trim();
       const code = token.replace(/\D/g, "").slice(0, 6);
-      const { error } = await client().auth.verifyOtp({
-        email,
+      const { data, error } = await client().auth.verifyOtp({
+        email: cleanEmail,
         token: code,
         type: "signup",
       });
@@ -117,6 +194,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         throw new Error("Código inválido. Confira os 6 dígitos enviados para o seu e-mail.");
       }
+      if (!data.session || !isConfirmedSession(data.session)) {
+        throw new Error("Não foi possível confirmar sua conta. Tente reenviar o código.");
+      }
+      clearPendingOtpEmail();
     },
     async resendConfirmation(email) {
       const { error } = await client().auth.resend({

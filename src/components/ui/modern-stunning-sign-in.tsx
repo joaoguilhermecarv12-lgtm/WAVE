@@ -3,7 +3,13 @@
 import * as React from "react";
 import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { EmailAlreadyRegisteredError, EmailNotConfirmedError } from "@/auth/AuthProvider";
+import {
+  clearPendingOtpEmail,
+  EmailAlreadyRegisteredError,
+  EmailNotConfirmedError,
+  EmailPendingOtpError,
+  getPendingOtpEmail,
+} from "@/auth/AuthProvider";
 
 export interface SignIn1Props {
   title?: string;
@@ -32,9 +38,10 @@ const SignIn1 = ({
   onGoogle,
   onGuest,
 }: SignIn1Props) => {
-  const [mode, setMode] = useState<"signin" | "signup" | "verify">("signin");
+  const initialPending = !recovering ? getPendingOtpEmail() : "";
+  const [mode, setMode] = useState<"signin" | "signup" | "verify">(initialPending ? "verify" : "signin");
   const [displayName, setDisplayName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialPending);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [otp, setOtp] = useState("");
@@ -43,7 +50,9 @@ const SignIn1 = ({
   const [highlightGoogle, setHighlightGoogle] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState("");
-  const [info, setInfo] = useState("");
+  const [info, setInfo] = useState(
+    initialPending ? "Você tem um cadastro aguardando confirmação. Digite o código de 6 dígitos ou reenvie." : ""
+  );
   const [needsResend, setNeedsResend] = useState(false);
   const busy = useRef(false);
 
@@ -77,7 +86,15 @@ const SignIn1 = ({
     try {
       setInfo((await action()) || "");
     } catch (err) {
-      if (err instanceof EmailAlreadyRegisteredError) {
+      if (err instanceof EmailPendingOtpError) {
+        setEmail(err.email);
+        setPassword("");
+        setConfirmPassword("");
+        setOtp("");
+        setMode("verify");
+        setCooldown(RESEND_COOLDOWN);
+        setInfo(err.message);
+      } else if (err instanceof EmailAlreadyRegisteredError) {
         setMode("signin");
         setPassword("");
         setConfirmPassword("");
@@ -216,7 +233,7 @@ const SignIn1 = ({
                 className="w-full px-5 py-3 rounded-xl bg-white/10 text-white placeholder-gray-400 text-center text-lg tracking-[0.4em] font-semibold focus:outline-none focus:ring-2 focus:ring-gray-400"
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
               />
-              <div className="flex justify-center">
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   disabled={cooldown > 0}
@@ -224,6 +241,19 @@ const SignIn1 = ({
                   className="text-xs text-gray-300 hover:text-white disabled:opacity-50 disabled:cursor-default transition"
                 >
                   {cooldown > 0 ? `Reenviar código em ${cooldown}s` : "Reenviar código"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearPendingOtpEmail();
+                    setEmail("");
+                    setPassword("");
+                    setConfirmPassword("");
+                    switchMode("signin");
+                  }}
+                  className="text-xs text-gray-400 hover:text-white underline transition"
+                >
+                  Usar outro e-mail
                 </button>
               </div>
             </>
