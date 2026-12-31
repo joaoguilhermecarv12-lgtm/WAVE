@@ -141,17 +141,18 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
     }
   }, [volume, position, duration, playing]);
   useEffect(() => {
+    if (!playing) return;
     const timer = window.setInterval(() => {
       if (!ytActive.current || !ytPlayer.current) return;
       try {
-        const t = ytPlayer.current.getCurrentTime?.() || 0;
-        const d = ytPlayer.current.getDuration?.() || 0;
-        setPosition(t);
+        const t = ytPlayer.current.getCurrentTime?.();
+        const d = ytPlayer.current.getDuration?.();
+        if (Number.isFinite(t)) setPosition(t);
         if (Number.isFinite(d) && d > 0) setDuration(d);
       } catch { /* player not ready */ }
-    }, 300);
+    }, 180);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [playing]);
   useEffect(() => {
     const syncVisibility = () => {
       if (ytActive.current && ytPlayer.current) {
@@ -259,6 +260,12 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
           },
           onStateChange: e => {
             if (!ytActive.current) return;
+            try {
+              const t = e.target.getCurrentTime?.();
+              const d = e.target.getDuration?.();
+              if (Number.isFinite(t)) setPosition(t);
+              if (Number.isFinite(d) && d > 0) setDuration(d);
+            } catch { /* ignore */ }
             if (e.data === YT.PlayerState.PLAYING) setPlaying(true);
             else if (e.data === YT.PlayerState.PAUSED) setPlaying(false);
             else if (e.data === YT.PlayerState.ENDED) stepRef.current(1, true);
@@ -443,7 +450,8 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
     fetchingNext.current = true;
     try {
       const seen = new Set([...playHistory.current, ...queue, currentId]);
-      const localCandidate = library.tracks.find(t => !seen.has(t.id) && (t.artist === seed.artist || (seed.genre && t.genre === seed.genre)))
+      const localCandidate = library.tracks.find(t => !seen.has(t.id) && (t.artist !== seed.artist && seed.genre && t.genre === seed.genre))
+        || library.tracks.find(t => !seen.has(t.id) && t.artist === seed.artist)
         || library.tracks.find(t => !seen.has(t.id));
       if (localCandidate) {
         setQueue(old => [...old, localCandidate.id]);
@@ -451,32 +459,19 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
         void play(localCandidate.id);
         return;
       }
-      const q = `${seed.artist || seed.title} music`.trim();
-      const yt = await searchYouTubeTracks(q);
-      const nextYt = yt.items.find(item => !seen.has(`youtube:${item.videoId}`));
-      if (nextYt) {
-        const nextTrack: Track = {
-          id: `youtube:${nextYt.videoId}`,
-          title: nextYt.title,
-          artist: nextYt.channelTitle || seed.artist || "YouTube",
-          album: "Autoplay",
-          duration: 0,
-          cover: nextYt.thumbnail || `https://i.ytimg.com/vi/${nextYt.videoId}/mqdefault.jpg`,
-          addedAt: Date.now(),
-          youtubeId: nextYt.videoId,
-          sourceType: "youtube",
-        };
-        external.current.set(nextTrack.id, nextTrack);
-        setQueue(old => [...old, nextTrack.id]);
-        rememberPlayed(currentId);
-        void play(nextTrack.id);
-        return;
-      }
+      // 1) Prefere catálogo musical real (Deezer metadata) para evitar vídeos curtos/não-musicais e variar artistas.
       if (seed.artist) {
         const dz = await fetch(`/api/catalog?type=search&category=track&q=${encodeURIComponent(seed.artist)}`)
           .then(r => r.ok ? r.json() : null).catch(() => null);
-        const match = Array.isArray(dz?.tracks) ? dz.tracks.find((t: { id: number }) => !seen.has(`deezer:${t.id}`)) : null;
-        if (match) {
+        const candidates = Array.isArray(dz?.tracks)
+          ? dz.tracks.filter((t: { id: number; duration?: number; artist?: { name?: string } }) =>
+              !seen.has(`deezer:${t.id}`) && (!t.duration || t.duration >= 60))
+          : [];
+        const diffArtist = candidates.filter((t: { artist?: { name?: string } }) =>
+          (t.artist?.name || "").toLowerCase() !== seed.artist.toLowerCase());
+        const pool = diffArtist.length ? diffArtist : candidates;
+        if (pool.length) {
+          const match = pool[Math.floor(Math.random() * Math.min(pool.length, 6))];
           const nextTrack: Track = {
             id: `deezer:${match.id}`,
             title: match.title,
@@ -493,6 +488,29 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
           void play(nextTrack.id);
           return;
         }
+      }
+      // 2) Fallback: YouTube filtrado (sem Shorts < 60s, sem tutoriais/hashtags, com HTML decodificado).
+      const q = `${seed.artist || seed.title} official audio`.trim();
+      const yt = await searchYouTubeTracks(q);
+      const nextYt = yt.items.find(item =>
+        !seen.has(`youtube:${item.videoId}`) && (!item.duration || item.duration >= 60));
+      if (nextYt) {
+        const nextTrack: Track = {
+          id: `youtube:${nextYt.videoId}`,
+          title: nextYt.title,
+          artist: nextYt.channelTitle || seed.artist || "YouTube",
+          album: "Autoplay",
+          duration: nextYt.duration || 0,
+          cover: nextYt.thumbnail || `https://i.ytimg.com/vi/${nextYt.videoId}/mqdefault.jpg`,
+          addedAt: Date.now(),
+          youtubeId: nextYt.videoId,
+          sourceType: "youtube",
+        };
+        external.current.set(nextTrack.id, nextTrack);
+        setQueue(old => [...old, nextTrack.id]);
+        rememberPlayed(currentId);
+        void play(nextTrack.id);
+        return;
       }
       setPlaying(false);
     } finally {

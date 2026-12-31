@@ -71,7 +71,7 @@ export function QueueDialog({ close }: { close: () => void }) {
 }
 export function PlayerBar() {
   const p = usePlayer(); const ui = useUI();
-  const lyrics = useTrackLyrics(p.current);
+  const lyrics = useTrackLyrics(p.current, p.duration);
   const [panelTab, setPanelTab] = useState<"queue" | "lyrics">("lyrics");
   const openLyrics = () => { setPanelTab("lyrics"); p.setExpanded(true); };
   return <>
@@ -111,6 +111,7 @@ export function PlayerBar() {
             <section className="lyrics-panel">
               <LyricsPanel
                 position={p.position}
+                trackId={p.current.id}
                 onSeek={p.seek}
                 lyrics={p.current.preview && lyrics.data ?
                   { ...lyrics, data: { ...lyrics.data, syncedLyrics: null, plainLyrics: lyrics.data.plainLyrics || lyrics.data.syncedLyrics?.replace(/\[[\d:.]+\]/g, "") || null } } : lyrics}

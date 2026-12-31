@@ -279,6 +279,10 @@
 .playlist-chip button { display: grid; place-items: center; color: var(--muted); }
 .playlist-chip button:hover { color: #fff; }
 .playlist-picker-list { max-height: 190px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ffffff28 transparent; }
+.lyrics-offset-bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-bottom: 6px; font-size: 11px; color: var(--muted); }
+.lyrics-offset-bar button { padding: 3px 8px; border-radius: 999px; border: 1px solid #ffffff20; background: #ffffff0a; color: var(--ink); font-size: 11px; transition: background .15s ease; }
+.lyrics-offset-bar button:hover { background: #ffffff1a; }
+.lyrics-offset-val { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) {
   .playlist-editor-hero { grid-template-columns: 1fr; }
   .playlist-cover-preview { width: 140px; margin: 0 auto; }

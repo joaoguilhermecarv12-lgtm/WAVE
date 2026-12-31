@@ -2,6 +2,43 @@ import { json, params } from "../server/http.js";
 
 const cache = new Map();
 
+const JUNK_RE = /(#shorts|\btutorial\b|\blesson\b|\bpiano ?lesson\b|\bguitar ?lesson\b|\bhow to play\b|\bchord progression\b|\breaction\b|\breact\b|\bunboxing\b|\breview\b|\bprank\b|\bcover lesson\b|\bkaraoke instrumental test\b)/i;
+const MUSIC_BOOST_RE = /(\bofficial audio\b|\bofficial music video\b|\bofficial video\b|\blyric video\b|\blyrics\b|\báudio oficial\b|\bclipe oficial\b|\bletra\b|\b- topic\b)/i;
+
+function decodeHtml(text) {
+  return String(text || "")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, h) => String.fromCharCode(parseInt(h, 16)))
+    .trim();
+}
+
+function parseIsoDuration(iso) {
+  const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i.exec(String(iso || ""));
+  if (!m) return 0;
+  return (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);
+}
+
+function isJunk(title, channelTitle) {
+  const combined = `${title} ${channelTitle}`;
+  if (JUNK_RE.test(combined)) return true;
+  const hashtags = (title.match(/#\w+/g) || []).length;
+  return hashtags >= 3;
+}
+
+function scoreCandidate(item) {
+  let score = 0;
+  if (MUSIC_BOOST_RE.test(`${item.title} ${item.channelTitle}`)) score += 4;
+  if (/\b-\s*topic$/i.test(item.channelTitle)) score += 3;
+  if (item.duration >= 90 && item.duration <= 480) score += 2;
+  if (item.duration > 600) score -= 2;
+  return score;
+}
+
 export default async function youtubeSearch(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
@@ -11,7 +48,7 @@ export default async function youtubeSearch(req, res) {
   if (!key) {
     return json(res, 503, { error: "YOUTUBE_API_KEY não configurada no servidor.", reason: "missing_api_key", items: [] });
   }
-  const q = (params(req).get("q") || "").trim().slice(0, 160);
+  const q = (params(req).get("q") || "").replace(/\s+/g, " ").trim().slice(0, 160);
   if (q.length < 2) {
     return json(res, 400, { error: "Consulta inválida.", reason: "invalid_query", items: [] });
   }
@@ -27,7 +64,7 @@ export default async function youtubeSearch(req, res) {
       url.searchParams.set("type", "video");
       if (musicOnly) url.searchParams.set("videoCategoryId", "10");
       url.searchParams.set("videoEmbeddable", "true");
-      url.searchParams.set("maxResults", "5");
+      url.searchParams.set("maxResults", "10");
       url.searchParams.set("q", q);
       url.searchParams.set("key", key);
       const response = await fetch(url, {
@@ -54,17 +91,38 @@ export default async function youtubeSearch(req, res) {
     const mapItems = (raw) => (Array.isArray(raw?.items) ? raw.items : [])
       .map(item => ({
         videoId: item?.id?.videoId || "",
-        title: item?.snippet?.title || "",
-        channelTitle: item?.snippet?.channelTitle || "",
+        title: decodeHtml(item?.snippet?.title || ""),
+        channelTitle: decodeHtml(item?.snippet?.channelTitle || ""),
         thumbnail: item?.snippet?.thumbnails?.medium?.url || item?.snippet?.thumbnails?.default?.url || "",
+        duration: 0,
       }))
-      .filter(item => /^[A-Za-z0-9_-]{11}$/.test(item.videoId));
+      .filter(item => /^[A-Za-z0-9_-]{11}$/.test(item.videoId) && !isJunk(item.title, item.channelTitle));
 
     let items = mapItems(data);
-    // Se videoCategoryId=10 zerar os resultados, busca sem restrição de categoria (comum em faixas independentes).
     if (!items.length) {
       const retry = await fetchVideos(false).catch(() => null);
       if (retry?.response?.ok) items = mapItems(retry.data);
+    }
+
+    // Fetch exact durations (1 quota unit for all IDs) to filter out Shorts (< 60s).
+    if (items.length) {
+      const ids = items.map(i => i.videoId).join(",");
+      const detailsUrl = new URL("https://www.googleapis.com/youtube/v3/videos");
+      detailsUrl.searchParams.set("part", "contentDetails");
+      detailsUrl.searchParams.set("id", ids);
+      detailsUrl.searchParams.set("key", key);
+      const detailsRes = await fetch(detailsUrl, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) }).catch(() => null);
+      if (detailsRes?.ok) {
+        const detailsData = await detailsRes.json().catch(() => null);
+        const durations = new Map();
+        for (const row of Array.isArray(detailsData?.items) ? detailsData.items : []) {
+          durations.set(row.id, parseIsoDuration(row?.contentDetails?.duration));
+        }
+        items = items.map(i => ({ ...i, duration: durations.get(i.videoId) || 0 }));
+        const nonShorts = items.filter(i => i.duration === 0 || i.duration >= 60);
+        if (nonShorts.length) items = nonShorts;
+      }
+      items = items.sort((a, b) => scoreCandidate(b) - scoreCandidate(a)).slice(0, 5);
     }
 
     if (!items.length) {
