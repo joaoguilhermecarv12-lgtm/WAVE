@@ -2,27 +2,50 @@
 
 import * as React from "react";
 import { useRef, useState } from "react";
+import { EmailNotConfirmedError } from "@/auth/AuthProvider";
 
 export interface SignIn1Props {
   title?: string;
   recovering?: boolean;
   onSignIn: (email: string, password: string) => Promise<void>;
-  onSignUp: (email: string, password: string) => Promise<string | void>;
+  onSignUp: (email: string, password: string, displayName: string) => Promise<string | void>;
+  onResendConfirmation: (email: string) => Promise<string>;
   onReset: (email: string) => Promise<string>;
   onUpdatePassword: (password: string) => Promise<void>;
   onGoogle: () => Promise<string | void>;
   onGuest: () => Promise<void>;
 }
 
-const SignIn1 = ({ title = "Wave.", recovering, onSignIn, onSignUp, onReset, onUpdatePassword, onGoogle, onGuest }: SignIn1Props) => {
+const SignIn1 = ({
+  title = "Wave.",
+  recovering,
+  onSignIn,
+  onSignUp,
+  onResendConfirmation,
+  onReset,
+  onUpdatePassword,
+  onGoogle,
+  onGuest,
+}: SignIn1Props) => {
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
+  const [needsResend, setNeedsResend] = useState(false);
   const busy = useRef(false);
 
   const validateEmail = (value: string) => {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  };
+
+  const switchMode = (next: "signin" | "signup") => {
+    setMode(next);
+    setError("");
+    setInfo("");
+    setNeedsResend(false);
   };
 
   const run = async (action: () => Promise<string | void>) => {
@@ -30,9 +53,11 @@ const SignIn1 = ({ title = "Wave.", recovering, onSignIn, onSignUp, onReset, onU
     busy.current = true;
     setError("");
     setInfo("");
+    setNeedsResend(false);
     try {
       setInfo((await action()) || "");
     } catch (err) {
+      if (err instanceof EmailNotConfirmedError) setNeedsResend(true);
       setError(err instanceof Error ? err.message : "Falha na autenticação.");
     } finally {
       busy.current = false;
@@ -41,19 +66,35 @@ const SignIn1 = ({ title = "Wave.", recovering, onSignIn, onSignUp, onReset, onU
 
   const fail = (message: string) => {
     setInfo("");
+    setNeedsResend(false);
     setError(message);
   };
 
-  const withCredentials = (action: (email: string, password: string) => Promise<string | void>) => {
-    if (!email || !password) return fail("Preencha seu e-mail e senha.");
+  const handleSignIn = () => {
+    if (recovering) {
+      if (password.length < 6) return fail("A nova senha deve ter pelo menos 6 caracteres.");
+      return void run(() => onUpdatePassword(password));
+    }
+    if (!email.trim() || !password) return fail("Preencha seu e-mail e senha.");
     if (!validateEmail(email.trim())) return fail("Digite um e-mail válido.");
-    void run(() => action(email.trim(), password));
+    void run(() => onSignIn(email.trim(), password));
   };
 
-  const handleSignIn = () => {
-    if (!recovering) return withCredentials(onSignIn);
-    if (!password) return fail("Digite a nova senha.");
-    void run(() => onUpdatePassword(password));
+  const handleSignUp = () => {
+    const cleanName = displayName.trim();
+    const cleanEmail = email.trim();
+    if (!cleanName) return fail("Digite seu nome de exibição.");
+    if (!cleanEmail || !validateEmail(cleanEmail)) return fail("Digite um e-mail válido.");
+    if (password.length < 6) return fail("A senha deve ter pelo menos 6 caracteres.");
+    if (password !== confirmPassword) return fail("As senhas não coincidem.");
+    void run(async () => {
+      const msg = await onSignUp(cleanEmail, password, cleanName);
+      if (msg) {
+        setPassword("");
+        setConfirmPassword("");
+      }
+      return msg;
+    });
   };
 
   const handleReset = () => {
@@ -61,6 +102,18 @@ const SignIn1 = ({ title = "Wave.", recovering, onSignIn, onSignUp, onReset, onU
     void run(() => onReset(email.trim()));
   };
 
+  const handleResend = () => {
+    if (!validateEmail(email.trim())) return fail("Digite um e-mail válido.");
+    void run(() => onResendConfirmation(email.trim()));
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (mode === "signup" && !recovering) handleSignUp();
+    else handleSignIn();
+  };
+
+  const isSignUp = mode === "signup" && !recovering;
   const shownInfo = info || (recovering ? "Digite a nova senha em Password e toque em Sign in." : "");
 
   return (
@@ -96,35 +149,71 @@ const SignIn1 = ({ title = "Wave.", recovering, onSignIn, onSignUp, onReset, onU
       </h2>
 
       {/* Form */}
-      <div className="flex flex-col w-full gap-4">
+      <form className="flex flex-col w-full gap-4" onSubmit={handleSubmit} noValidate>
         <div className="w-full flex flex-col gap-3">
+          {isSignUp && (
+            <input
+              placeholder="Nome de exibição"
+              type="text"
+              autoComplete="name"
+              maxLength={80}
+              value={displayName}
+              className="w-full px-5 py-3 rounded-xl bg-white/10 text-white placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
+              onChange={(e) => setDisplayName(e.target.value)}
+            />
+          )}
           <input
             placeholder="Email"
             type="email"
+            autoComplete="email"
             value={email}
             className="w-full px-5 py-3 rounded-xl bg-white/10 text-white placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
             onChange={(e) => setEmail(e.target.value)}
           />
           <input
-            placeholder="Password"
+            placeholder={isSignUp ? "Senha (mín. 6 caracteres)" : "Password"}
             type="password"
+            autoComplete={isSignUp ? "new-password" : "current-password"}
             value={password}
             className="w-full px-5 py-3 rounded-xl bg-white/10 text-white placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
             onChange={(e) => setPassword(e.target.value)}
           />
+          {isSignUp && (
+            <input
+              placeholder="Confirmar senha"
+              type="password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              className="w-full px-5 py-3 rounded-xl bg-white/10 text-white placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+          )}
 
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={handleReset}
-              className="text-xs text-gray-400 hover:text-white transition"
-            >
-              Esqueci minha senha
-            </button>
-          </div>
+          {!isSignUp && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleReset}
+                className="text-xs text-gray-400 hover:text-white transition"
+              >
+                Esqueci minha senha
+              </button>
+            </div>
+          )}
 
           {error && (
-            <div className="text-xs text-red-400 text-left">{error}</div>
+            <div className="text-xs text-red-400 text-left space-y-1">
+              <p>{error}</p>
+              {needsResend && (
+                <button
+                  type="button"
+                  onClick={handleResend}
+                  className="underline text-white/90 hover:text-white transition"
+                >
+                  Reenviar e-mail de confirmação
+                </button>
+              )}
+            </div>
           )}
           {shownInfo && (
             <div className="text-xs text-emerald-300 text-left">{shownInfo}</div>
@@ -135,11 +224,10 @@ const SignIn1 = ({ title = "Wave.", recovering, onSignIn, onSignUp, onReset, onU
 
         <div className="flex flex-col gap-2.5">
           <button
-            type="button"
-            onClick={handleSignIn}
+            type="submit"
             className="w-full bg-white/10 text-white font-medium px-5 py-3 rounded-full shadow hover:bg-white/20 transition text-sm"
           >
-            Sign in
+            {isSignUp ? "Criar conta" : "Sign in"}
           </button>
 
           {/* Google Sign In */}
@@ -179,19 +267,32 @@ const SignIn1 = ({ title = "Wave.", recovering, onSignIn, onSignUp, onReset, onU
           </button>
 
           <div className="w-full text-center mt-1">
-            <span className="text-xs text-gray-400">
-              Não tem uma conta?{" "}
-              <button
-                type="button"
-                onClick={() => withCredentials(onSignUp)}
-                className="underline text-white/80 hover:text-white"
-              >
-                Criar conta
-              </button>
-            </span>
+            {isSignUp ? (
+              <span className="text-xs text-gray-400">
+                Já tem uma conta?{" "}
+                <button
+                  type="button"
+                  onClick={() => switchMode("signin")}
+                  className="underline text-white/80 hover:text-white"
+                >
+                  Entrar
+                </button>
+              </span>
+            ) : (
+              <span className="text-xs text-gray-400">
+                Não tem uma conta?{" "}
+                <button
+                  type="button"
+                  onClick={() => switchMode("signup")}
+                  className="underline text-white/80 hover:text-white"
+                >
+                  Criar conta
+                </button>
+              </span>
+            )}
           </div>
         </div>
-      </div>
+      </form>
     </div>
   );
 };

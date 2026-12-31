@@ -4,13 +4,21 @@ import { supabase } from "@/lib/supabase";
 import { setGuest } from "./guest";
 import { finishDesktopGoogle, startDesktopGoogle } from "./desktopOAuth";
 
+export class EmailNotConfirmedError extends Error {
+  constructor() {
+    super("Seu e-mail ainda não foi confirmado. Confira sua caixa de entrada ou reenvie o link.");
+    this.name = "EmailNotConfirmedError";
+  }
+}
+
 type Auth = {
   user: User | null;
   session: Session | null;
   loading: boolean;
   recovering: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<{ needsConfirmation: boolean }>;
+  signUp: (email: string, password: string, displayName: string) => Promise<{ needsConfirmation: boolean }>;
+  resendConfirmation: (email: string) => Promise<void>;
   signInWithGoogle: () => Promise<string | void>;
   resetPassword: (email: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
@@ -53,12 +61,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     session, user: session?.user ?? null, loading, recovering,
     async signIn(email, password) {
       const { error } = await client().auth.signInWithPassword({ email, password });
-      if (error) throw new Error("E-mail ou senha inválidos, ou e-mail ainda não confirmado.");
+      if (error) {
+        if (/email not confirmed/i.test(error.message)) throw new EmailNotConfirmedError();
+        throw new Error("E-mail ou senha inválidos.");
+      }
     },
-    async signUp(email, password) {
-      const { data, error } = await client().auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/app` } });
-      if (error) throw new Error("Não foi possível criar a conta. Use uma senha mais forte ou tente mais tarde.");
+    async signUp(email, password, displayName) {
+      const name = displayName.trim();
+      const { data, error } = await client().auth.signUp({
+        email,
+        password,
+        options: {
+          data: { name, full_name: name },
+          emailRedirectTo: `${window.location.origin}/login`,
+        },
+      });
+      if (error) {
+        if (/already registered|already exists/i.test(error.message)) {
+          throw new Error("Este e-mail já está cadastrado. Tente entrar ou recuperar a senha.");
+        }
+        if (/password/i.test(error.message)) {
+          throw new Error("Use uma senha mais forte (mínimo de 6 caracteres).");
+        }
+        if (/rate limit|too many/i.test(error.message)) {
+          throw new Error("Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.");
+        }
+        throw new Error("Não foi possível criar a conta. Tente novamente.");
+      }
       return { needsConfirmation: !data.session };
+    },
+    async resendConfirmation(email) {
+      const { error } = await client().auth.resend({
+        type: "signup",
+        email,
+        options: { emailRedirectTo: `${window.location.origin}/login` },
+      });
+      if (error) throw new Error("Não foi possível reenviar o e-mail agora. Tente novamente mais tarde.");
     },
     async signInWithGoogle() {
       client();
