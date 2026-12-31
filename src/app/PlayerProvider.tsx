@@ -46,6 +46,8 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   const fetchingNext = useRef(false);
   const stepRef = useRef<(direction: number, ended?: boolean) => void>(() => {});
   const toggleRef = useRef<() => void>(() => {});
+  const playActionRef = useRef<() => void>(() => {});
+  const pauseActionRef = useRef<() => void>(() => {});
   const prevRef = useRef<() => void>(() => {});
   const seekRef = useRef<(n: number) => void>(() => {});
   const volumeRef = useRef(volume);
@@ -96,7 +98,10 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
     }
     try {
       const artwork = current.cover
-        ? [{ src: current.cover, sizes: "512x512", type: "image/jpeg" }]
+        ? [
+            { src: current.cover, sizes: "96x96", type: "image/jpeg" },
+            { src: current.cover, sizes: "512x512", type: "image/jpeg" },
+          ]
         : [];
       ms.metadata = new MediaMetadata({
         title: current.title,
@@ -116,11 +121,22 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
     const ms = navigator.mediaSession;
+    if (typeof ms.setPositionState !== "function") return;
+    if (current && Number.isFinite(duration) && duration > 0 && Number.isFinite(position) && position >= 0 && position <= duration) {
+      try {
+        ms.setPositionState({ duration, position, playbackRate: 1 });
+      } catch { /* unsupported or invalid position state */ }
+    }
+  }, [current?.id, position, duration]);
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    const ms = navigator.mediaSession;
     const bind = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
       try { ms.setActionHandler(action, handler); } catch { /* action unsupported */ }
     };
-    bind("play", () => toggleRef.current());
-    bind("pause", () => toggleRef.current());
+    bind("play", () => playActionRef.current());
+    bind("pause", () => pauseActionRef.current());
     bind("previoustrack", () => prevRef.current());
     bind("nexttrack", () => stepRef.current(1));
     bind("seekto", details => {
@@ -448,6 +464,21 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   }
   stepRef.current = step;
   toggleRef.current = toggle;
+  playActionRef.current = () => {
+    if (ytActive.current && ytPlayer.current) {
+      try { ytPlayer.current.playVideo(); } catch { /* ignore */ }
+      return;
+    }
+    const el = element.current;
+    if (el && currentId && el.paused) void el.play().catch(() => notify("Não foi possível retomar a reprodução."));
+  };
+  pauseActionRef.current = () => {
+    if (ytActive.current && ytPlayer.current) {
+      try { ytPlayer.current.pauseVideo(); } catch { /* ignore */ }
+      return;
+    }
+    element.current?.pause();
+  };
   function seek(n: number) {
     const clamped = Math.max(0, duration ? Math.min(duration, n) : n);
     if (ytActive.current && ytPlayer.current) {
