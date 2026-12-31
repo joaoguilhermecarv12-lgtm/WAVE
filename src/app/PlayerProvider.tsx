@@ -749,7 +749,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   };
   return <Context.Provider value={value}>
     <div ref={ytContainer} className="yt-player-host" aria-hidden="true" />
-    <audio ref={element} preload="metadata"
+    <audio ref={element} preload="metadata" {...({ playsInline: true } as Record<string, unknown>)}
       onPlay={() => {
         setPlaying(true);
         if (currentId) update(old => ({ ...old, history: [currentId, ...old.history.filter(id => id !== currentId)].slice(0, 100) }));

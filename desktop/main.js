@@ -39,6 +39,7 @@ function createWindow() {
     backgroundColor: '#0a0a0c',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      partition: 'persist:wave-app',
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -86,6 +87,7 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform === 'win32') app.setAppUserModelId('app.wave.desktop');
     registerProtocol();
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    session.fromPartition('persist:wave-app').setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     ipcMain.handle('wave:open-oauth', (event, target) => {
       if (!isAppUrl(event.senderFrame?.url, url) || !isAuthorizeUrl(target)) throw new Error('Endereço de login não permitido.');
       return shell.openExternal(target);
