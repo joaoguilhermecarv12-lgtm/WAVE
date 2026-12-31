@@ -1,7 +1,6 @@
 import { FluidParticlesBackground } from "@/components/ui/fluid-particles-background";
 import { SignIn1 } from "@/components/ui/modern-stunning-sign-in";
 import { useAuth } from "@/auth/AuthProvider";
-import { setGuest } from "@/auth/guest";
 
 export default function Login() {
   const auth = useAuth();
@@ -28,7 +27,6 @@ export default function Login() {
         onReset={async email => { await auth.resetPassword(email); return "Se houver uma conta, você receberá um e-mail."; }}
         onUpdatePassword={async password => { await auth.updatePassword(password); enter(); }}
         onGoogle={auth.signInWithGoogle}
-        onGuest={async () => { await auth.signOut(); setGuest(true); enter(); }}
       />
     </FluidParticlesBackground>
   );

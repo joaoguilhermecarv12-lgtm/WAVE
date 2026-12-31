@@ -21,7 +21,6 @@ export interface SignIn1Props {
   onReset: (email: string) => Promise<string>;
   onUpdatePassword: (password: string) => Promise<void>;
   onGoogle: () => Promise<string | void>;
-  onGuest: () => Promise<void>;
 }
 
 const RESEND_COOLDOWN = 60;
@@ -36,7 +35,6 @@ const SignIn1 = ({
   onReset,
   onUpdatePassword,
   onGoogle,
-  onGuest,
 }: SignIn1Props) => {
   const initialPending = !recovering ? getPendingOtpEmail() : "";
   const [mode, setMode] = useState<"signin" | "signup" | "verify">(initialPending ? "verify" : "signin");
@@ -396,15 +394,6 @@ const SignIn1 = ({
               />
             </svg>
             Continue with Google
-          </button>
-
-          {/* Guest Button */}
-          <button
-            type="button"
-            onClick={() => void run(onGuest)}
-            className="w-full text-center text-xs text-white/60 hover:text-white transition py-1.5"
-          >
-            Entrar sem login (temporário)
           </button>
 
           <div className="w-full text-center mt-1">
