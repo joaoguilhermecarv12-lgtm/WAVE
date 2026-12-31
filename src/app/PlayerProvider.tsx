@@ -77,10 +77,10 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
     }
     return new Promise<YTPlayerInstance>(resolve => {
       const instance = new YT.Player(ytContainer.current!, {
-        width: "1",
-        height: "1",
+        width: "200",
+        height: "112",
         videoId,
-        playerVars: { autoplay: 1, controls: 0, modestbranding: 1, rel: 0, playsinline: 1 },
+        playerVars: { autoplay: 1, controls: 0, modestbranding: 1, rel: 0, playsinline: 1, origin: window.location.origin },
         events: {
           onReady: e => {
             e.target.setVolume(Math.round(volumeRef.current * 100));
@@ -131,13 +131,44 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
         el.pause(); el.removeAttribute("src"); el.load(); releaseObjectUrl();
         setCurrentId(id); setPosition(0); setDuration(0);
         if (list) setQueue(list);
-        const source = await resolveExternalAudio(id.slice(7));
-        if (ticket !== request.current) return;
         const known = external.current.get(id);
-        if (known) external.current.set(id, { ...known, preview: false });
-        el.src = source.url;
-        await el.play();
-        return;
+        try {
+          const source = await resolveExternalAudio(id.slice(7));
+          if (ticket !== request.current) return;
+          if (known) external.current.set(id, { ...known, preview: false });
+          el.src = source.url;
+          await el.play();
+          return;
+        } catch {
+          if (ticket !== request.current) return;
+          // Sem EXTERNAL_AUDIO_API_URL, tenta reproduzir a faixa completa via YouTube IFrame oficial se houver youtube_id conhecido.
+          let videoId = known?.youtubeId || extractYouTubeId(known?.id?.startsWith("youtube:") ? known.id.slice(8) : "");
+          if (!videoId && known?.title) {
+            const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+            const targetTitle = norm(known.title);
+            const targetArtist = norm(known.artist);
+            const match = await fetch("/api/tracks")
+              .then(r => r.ok ? r.json() : [])
+              .then((rows: Array<{ source_type?: string; youtube_id?: string; title?: string; artist?: string }>) =>
+                Array.isArray(rows) ? rows.find(r =>
+                  r.source_type === "youtube" && r.youtube_id &&
+                  norm(r.title || "") === targetTitle &&
+                  (!targetArtist || norm(r.artist || "") === targetArtist)
+                ) : undefined
+              )
+              .catch(() => undefined);
+            videoId = extractYouTubeId(match?.youtube_id);
+          }
+          if (ticket !== request.current) return;
+          if (videoId) {
+            ytActive.current = true;
+            setPlaying(true);
+            update(old => ({ ...old, history: [id, ...old.history.filter(x => x !== id)].slice(0, 100) }));
+            await ensureYouTube(videoId, ticket);
+            return;
+          }
+          throw new Error("Áudio indisponível para esta faixa.");
+        }
       }
       const blob = await localAudio.getAudio(id).catch(() => {
         if (!source) throw new Error("Áudio indisponível.");

@@ -118,8 +118,8 @@
 }
 @media (prefers-reduced-motion: reduce) { .wave-root .apple-lyrics .lyric-line { transition: none; filter: none; } }
 
-/* Hidden official YouTube IFrame player container */
-.yt-player-host { position: fixed; width: 1px; height: 1px; right: 0; bottom: 0; opacity: 0.001; pointer-events: none; overflow: hidden; }
+/* Discreet non-0x0 official YouTube IFrame player container to avoid browser throttling */
+.yt-player-host { position: fixed; width: 200px; height: 112px; right: 0; bottom: 0; opacity: 0.01; pointer-events: none; overflow: hidden; z-index: 0; }
 
 /* Expanded player layout with Letras / Fila tabs */
 .expanded-left { display: flex; flex-direction: column; min-width: 0; }
