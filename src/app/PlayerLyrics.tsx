@@ -1,6 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { Languages } from "lucide-react";
 import { getLyrics, parseLrc, type Lyrics, type LrcLine } from "../services/musicApi";
 import type { Track } from "./types";
+
+const translationCache = new Map<string, string[]>();
 
 const OFFSET_PREFIX = "wave_lyrics_offset:";
 
