@@ -3,7 +3,7 @@ import { useLibrary } from "./LibraryProvider";
 import { localAudio, type AudioSource } from "./storage";
 import type { Track } from "./types";
 import { resolveExternalAudio } from "../services/externalAudio";
-import { extractYouTubeId, loadYouTubeAPI, type YTPlayerInstance } from "../services/youtubePlayer";
+import { describeYouTubeError, extractYouTubeId, loadYouTubeAPI, searchYouTubeTracks, type YouTubeCandidate, type YTPlayerInstance } from "../services/youtubePlayer";
 
 type RepeatMode = "off" | "all" | "one";
 type Player = {
@@ -26,6 +26,8 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   const ytContainer = useRef<HTMLDivElement>(null);
   const ytPlayer = useRef<YTPlayerInstance | null>(null);
   const ytActive = useRef(false);
+  const ytCandidates = useRef<YouTubeCandidate[]>([]);
+  const ytCandidateIndex = useRef(0);
   const objectUrl = useRef("");
   const request = useRef(0);
   const [currentId, setCurrentId] = useState("");
@@ -93,10 +95,23 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
             else if (e.data === YT.PlayerState.PAUSED) setPlaying(false);
             else if (e.data === YT.PlayerState.ENDED) stepRef.current(1, true);
           },
-          onError: () => {
+          onError: e => {
             if (!ytActive.current) return;
+            const code = e?.data ?? -1;
+            const detail = describeYouTubeError(code);
+            console.warn("[Wave Player] YouTube onError:", code, detail, ytCandidates.current[ytCandidateIndex.current]);
+            // Se o vídeo bloquear embed (101/150), não existir (100) ou falhar no HTML5 (5), tenta o próximo candidato.
+            if ([5, 100, 101, 150].includes(code) && ytCandidateIndex.current + 1 < ytCandidates.current.length) {
+              ytCandidateIndex.current += 1;
+              const nextCandidate = ytCandidates.current[ytCandidateIndex.current];
+              console.info("[Wave Player] Tentando próximo vídeo do YouTube:", nextCandidate.videoId, nextCandidate.title);
+              try {
+                ytPlayer.current?.loadVideoById(nextCandidate.videoId);
+                return;
+              } catch { /* fall through to error */ }
+            }
             setPlaying(false);
-            notify("Este vídeo do YouTube não permite reprodução incorporada.");
+            notify(`Áudio indisponível para esta faixa (${code === 101 || code === 150 ? "embed bloqueado" : `YT ${code}`}).`);
           },
         },
       });
@@ -118,6 +133,8 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
         el.pause(); el.removeAttribute("src"); el.load(); releaseObjectUrl();
         const videoId = extractYouTubeId(id.slice(8));
         if (!videoId) throw new Error("ID do YouTube inválido.");
+        ytCandidates.current = [{ videoId, title: "", channelTitle: "" }];
+        ytCandidateIndex.current = 0;
         ytActive.current = true;
         setCurrentId(id); setPosition(0); setDuration(0); setPlaying(true);
         if (list) setQueue(list);
@@ -161,11 +178,34 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
           }
           if (ticket !== request.current) return;
           if (videoId) {
+            ytCandidates.current = [{ videoId, title: known?.title || "", channelTitle: known?.artist || "" }];
+            ytCandidateIndex.current = 0;
             ytActive.current = true;
             setPlaying(true);
             update(old => ({ ...old, history: [id, ...old.history.filter(x => x !== id)].slice(0, 100) }));
             await ensureYouTube(videoId, ticket);
             return;
+          }
+          if (known?.title) {
+            const searchQuery = `${known.title} ${known.artist}`.trim();
+            const result = await searchYouTubeTracks(searchQuery);
+            if (ticket !== request.current) return;
+            if (result.items.length > 0) {
+              ytCandidates.current = result.items;
+              ytCandidateIndex.current = 0;
+              ytActive.current = true;
+              setPlaying(true);
+              update(old => ({ ...old, history: [id, ...old.history.filter(x => x !== id)].slice(0, 100) }));
+              await ensureYouTube(result.items[0].videoId, ticket);
+              return;
+            }
+            console.warn("[Wave Player] /api/youtube-search sem áudio:", result.reason, result.error, result.detail);
+            if (result.reason === "missing_api_key") {
+              throw new Error("Configure YOUTUBE_API_KEY na Vercel/.env para tocar faixas completas.");
+            }
+            if (result.reason === "quota_exceeded") {
+              throw new Error("Cota da YouTube API excedida. Tente mais tarde.");
+            }
           }
           throw new Error("Áudio indisponível para esta faixa.");
         }
@@ -186,9 +226,13 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
     } catch (error) {
       if (ticket !== request.current) return;
       setPlaying(false);
+      console.warn("[Wave Player] Falha ao reproduzir:", id, error);
+      const customMsg = error instanceof Error && error.message && !/^(TypeError|Failed to fetch)/i.test(error.message)
+        ? error.message
+        : "";
       notify(error instanceof DOMException && error.name === "NotAllowedError" ? "Toque em reproduzir para iniciar." :
         id.startsWith("youtube:") ? "Áudio indisponível para esta faixa no YouTube." :
-        id.startsWith("deezer:") ? "Áudio indisponível para esta faixa." : "Não foi possível reproduzir este arquivo de áudio.");
+        id.startsWith("deezer:") ? (customMsg || "Áudio indisponível para esta faixa.") : "Não foi possível reproduzir este arquivo de áudio.");
     }
   }
   function releaseObjectUrl() {

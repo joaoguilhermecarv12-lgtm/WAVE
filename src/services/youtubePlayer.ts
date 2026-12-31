@@ -69,6 +69,55 @@ declare global {
 
 let apiPromise: Promise<YTGlobal> | null = null;
 
+export interface YouTubeCandidate {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+}
+
+export interface YouTubeSearchResponse {
+  videoId: string | null;
+  title?: string;
+  channelTitle?: string;
+  items: YouTubeCandidate[];
+  reason?: "missing_api_key" | "quota_exceeded" | "no_results" | "upstream_error" | "invalid_query" | "network_error";
+  error?: string;
+  detail?: string;
+}
+
+export async function searchYouTubeTracks(query: string, signal?: AbortSignal): Promise<YouTubeSearchResponse> {
+  try {
+    const response = await fetch(`/api/youtube-search?q=${encodeURIComponent(query)}`, {
+      signal,
+      headers: { Accept: "application/json" },
+    });
+    const data = (await response.json().catch(() => null)) as YouTubeSearchResponse | null;
+    if (!data) return { videoId: null, items: [], reason: "upstream_error", error: "Resposta inválida de /api/youtube-search." };
+    return {
+      ...data,
+      items: Array.isArray(data.items) ? data.items : data.videoId ? [{ videoId: data.videoId, title: data.title || "", channelTitle: data.channelTitle || "" }] : [],
+    };
+  } catch (err) {
+    return {
+      videoId: null,
+      items: [],
+      reason: "network_error",
+      error: err instanceof Error ? err.message : "Falha de rede ao buscar no YouTube.",
+    };
+  }
+}
+
+export function describeYouTubeError(code: number): string {
+  switch (code) {
+    case 2: return "Parâmetro de vídeo inválido (código 2).";
+    case 5: return "Erro no player HTML5 do YouTube (código 5).";
+    case 100: return "Vídeo não encontrado ou privado (código 100).";
+    case 101:
+    case 150: return `Incorporação bloqueada pelo dono do vídeo (código ${code}).`;
+    default: return `Erro no player do YouTube (código ${code}).`;
+  }
+}
+
 export function loadYouTubeAPI(): Promise<YTGlobal> {
   if (typeof window === "undefined") return Promise.reject(new Error("YouTube API unavailable"));
   if (window.YT?.Player) return Promise.resolve(window.YT);
