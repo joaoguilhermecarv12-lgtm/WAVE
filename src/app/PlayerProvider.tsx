@@ -201,7 +201,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
             }
             console.warn("[Wave Player] /api/youtube-search sem áudio:", result.reason, result.error, result.detail);
             if (result.reason === "missing_api_key") {
-              throw new Error("Configure YOUTUBE_API_KEY na Vercel/.env para tocar faixas completas.");
+              throw new Error("YOUTUBE_API_KEY não configurada na Vercel.");
             }
             if (result.reason === "quota_exceeded") {
               throw new Error("Cota da YouTube API excedida. Tente mais tarde.");

@@ -7,7 +7,7 @@ export default async function youtubeSearch(req, res) {
     res.setHeader("Allow", "GET");
     return json(res, 405, { error: "Método não permitido.", reason: "method_not_allowed" });
   }
-  const key = process.env.YOUTUBE_API_KEY || process.env.VITE_YOUTUBE_API_KEY;
+  const key = process.env.YOUTUBE_API_KEY;
   if (!key) {
     return json(res, 503, { error: "YOUTUBE_API_KEY não configurada no servidor.", reason: "missing_api_key", items: [] });
   }
