@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Disc3, Music2, Play, UserRound } from "lucide-react";
 import { usePlayer } from "./PlayerProvider";
+import { TrackMenuButton } from "./TrackMenuButton";
 import { toExternalTrack } from "../services/externalAudio";
 import {
   getDetail, useCatalogSearch, useChart, type CatalogAlbum, type CatalogArtist, type CatalogKind, type CatalogTrack,
@@ -19,16 +20,26 @@ function CatalogCard({ kind, id, cover, title, subtitle }: { kind: CatalogKind; 
 }
 function TrackCards({ tracks }: { tracks: CatalogTrack[] }) {
   const player = usePlayer();
-  return <div className="media-grid editorial-cards">{tracks.map(t => (
-    <button key={t.id} className="media-card" onClick={() => player.playExternal(toExternalTrack(t))}>
-      <span className="media-cover">
-        {t.album?.cover ? <img src={t.album.cover} alt="" loading="lazy" /> : <span className="cover-placeholder"><Disc3 /></span>}
-        <span className="card-arrow" aria-hidden="true"><Play size={14} fill="currentColor" /></span>
-      </span>
-      <strong>{t.title}</strong>
-      <small>{t.artist?.name || "Artista"}</small>
-    </button>
-  ))}</div>;
+  return <div className="media-grid editorial-cards">{tracks.map(t => {
+    const track = toExternalTrack(t);
+    return (
+      <div key={t.id} className="media-card track-card-wrap">
+        <button className="track-card-open" onClick={() => player.playExternal(track)}>
+          <span className="media-cover">
+            {t.album?.cover ? <img src={t.album.cover} alt="" loading="lazy" /> : <span className="cover-placeholder"><Disc3 /></span>}
+            <span className="card-arrow" aria-hidden="true"><Play size={14} fill="currentColor" /></span>
+          </span>
+        </button>
+        <div className="track-card-meta">
+          <button className="track-card-text" onClick={() => player.playExternal(track)}>
+            <strong>{t.title}</strong>
+            <small>{t.artist?.name || "Artista"}</small>
+          </button>
+          <TrackMenuButton track={track} className="track-card-menu" />
+        </div>
+      </div>
+    );
+  })}</div>;
 }
 function AlbumCards({ albums }: { albums: CatalogAlbum[] }) {
   return <div className="media-grid editorial-cards">{albums.map(a => <CatalogCard key={a.id} kind="album" id={a.id}
@@ -101,8 +112,15 @@ export function CatalogDetailPage({ path }: { path: string }) {
         {"artist" in item && item.artist && <p>{item.artist.name}</p>}
       </div>
     </section>
-    {data.tracks.length > 0 && <section><SectionTitle title="Músicas" /><div className="catalog-track-list">{data.tracks.map(t =>
-      <button key={t.id} onClick={() => player.playExternal(toExternalTrack(t))}><span>{t.title}<small>{t.artist?.name}</small></span><time>{time(t.duration)}</time></button>)}</div></section>}
+    {data.tracks.length > 0 && <section><SectionTitle title="Músicas" /><div className="catalog-track-list">{data.tracks.map(t => {
+      const track = toExternalTrack(t);
+      return (
+        <div key={t.id} className="catalog-track-row">
+          <button onClick={() => player.playExternal(track)}><span>{t.title}<small>{t.artist?.name}</small></span><time>{time(t.duration)}</time></button>
+          <TrackMenuButton track={track} />
+        </div>
+      );
+    })}</div></section>}
     {data.albums.length > 0 && <section><SectionTitle title="Álbuns" /><AlbumCards albums={data.albums} /></section>}
   </div>;
 }

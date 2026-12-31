@@ -9,7 +9,9 @@ type RepeatMode = "off" | "all" | "one";
 type Player = {
   current: Track | undefined; playing: boolean; position: number; duration: number; volume: number;
   shuffle: boolean; repeat: RepeatMode; queue: string[]; expanded: boolean;
-  play: (id: string, queue?: string[]) => void; playExternal: (track: Track) => void; getTrack: (id: string) => Track | undefined; toggle: () => void; next: () => void; previous: () => void;
+  play: (id: string, queue?: string[]) => void; playExternal: (track: Track) => void;
+  playNext: (track: Track) => void; enqueueTrack: (track: Track) => void;
+  getTrack: (id: string) => Track | undefined; toggle: () => void; next: () => void; previous: () => void;
   seek: (n: number) => void; setVolume: (n: number) => void; setShuffle: (v: boolean) => void;
   cycleRepeat: () => void; enqueue: (id: string) => void; removeQueue: (index: number) => void;
   setExpanded: (v: boolean) => void;
@@ -40,7 +42,12 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   const [repeat, setRepeat] = useState<RepeatMode>("off");
   const [expanded, setExpanded] = useState(false);
   const external = useRef(new Map<string, Track>());
+  const playHistory = useRef<string[]>([]);
+  const fetchingNext = useRef(false);
   const stepRef = useRef<(direction: number, ended?: boolean) => void>(() => {});
+  const toggleRef = useRef<() => void>(() => {});
+  const prevRef = useRef<() => void>(() => {});
+  const seekRef = useRef<(n: number) => void>(() => {});
   const volumeRef = useRef(volume);
   volumeRef.current = volume;
   const getTrack = (id: string) => library.tracks.find(t => t.id === id) ?? external.current.get(id);
@@ -63,6 +70,71 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
     }, 300);
     return () => window.clearInterval(timer);
   }, []);
+  useEffect(() => {
+    const syncVisibility = () => {
+      if (ytActive.current && ytPlayer.current) {
+        try {
+          const t = ytPlayer.current.getCurrentTime?.() || 0;
+          const d = ytPlayer.current.getDuration?.() || 0;
+          setPosition(t);
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        } catch { /* player not ready */ }
+      }
+    };
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => document.removeEventListener("visibilitychange", syncVisibility);
+  }, []);
+
+  // Media Session API for mobile lock-screen and system media controls
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    const ms = navigator.mediaSession;
+    if (!current) {
+      ms.metadata = null;
+      ms.playbackState = "none";
+      return;
+    }
+    try {
+      const artwork = current.cover
+        ? [{ src: current.cover, sizes: "512x512", type: "image/jpeg" }]
+        : [];
+      ms.metadata = new MediaMetadata({
+        title: current.title,
+        artist: current.artist,
+        album: current.album || "Wave.",
+        artwork,
+      });
+    } catch { /* unsupported metadata */ }
+  }, [current?.id, current?.title, current?.artist, current?.album, current?.cover]);
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    const ms = navigator.mediaSession;
+    ms.playbackState = current ? (playing ? "playing" : "paused") : "none";
+  }, [playing, current?.id]);
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    const ms = navigator.mediaSession;
+    const bind = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+      try { ms.setActionHandler(action, handler); } catch { /* action unsupported */ }
+    };
+    bind("play", () => toggleRef.current());
+    bind("pause", () => toggleRef.current());
+    bind("previoustrack", () => prevRef.current());
+    bind("nexttrack", () => stepRef.current(1));
+    bind("seekto", details => {
+      if (typeof details.seekTime === "number") seekRef.current(details.seekTime);
+    });
+    return () => {
+      bind("play", null);
+      bind("pause", null);
+      bind("previoustrack", null);
+      bind("nexttrack", null);
+      bind("seekto", null);
+    };
+  }, []);
+
   useEffect(() => () => {
     request.current++;
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
@@ -251,21 +323,131 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
     if (el.paused) void el.play().catch(() => notify("Não foi possível retomar a reprodução."));
     else el.pause();
   }
+  function rememberPlayed(id: string) {
+    if (!id) return;
+    const last = playHistory.current[playHistory.current.length - 1];
+    if (last !== id) {
+      playHistory.current.push(id);
+      if (playHistory.current.length > 50) playHistory.current.shift();
+    }
+  }
+
+  async function autoplayRelated() {
+    if (fetchingNext.current || !currentId) return;
+    const seed = getTrack(currentId);
+    if (!seed) return;
+    fetchingNext.current = true;
+    try {
+      const seen = new Set([...playHistory.current, ...queue, currentId]);
+      const localCandidate = library.tracks.find(t => !seen.has(t.id) && (t.artist === seed.artist || (seed.genre && t.genre === seed.genre)))
+        || library.tracks.find(t => !seen.has(t.id));
+      if (localCandidate) {
+        setQueue(old => [...old, localCandidate.id]);
+        rememberPlayed(currentId);
+        void play(localCandidate.id);
+        return;
+      }
+      const q = `${seed.artist || seed.title} music`.trim();
+      const yt = await searchYouTubeTracks(q);
+      const nextYt = yt.items.find(item => !seen.has(`youtube:${item.videoId}`));
+      if (nextYt) {
+        const nextTrack: Track = {
+          id: `youtube:${nextYt.videoId}`,
+          title: nextYt.title,
+          artist: nextYt.channelTitle || seed.artist || "YouTube",
+          album: "Autoplay",
+          duration: 0,
+          cover: nextYt.thumbnail || `https://i.ytimg.com/vi/${nextYt.videoId}/mqdefault.jpg`,
+          addedAt: Date.now(),
+          youtubeId: nextYt.videoId,
+          sourceType: "youtube",
+        };
+        external.current.set(nextTrack.id, nextTrack);
+        setQueue(old => [...old, nextTrack.id]);
+        rememberPlayed(currentId);
+        void play(nextTrack.id);
+        return;
+      }
+      if (seed.artist) {
+        const dz = await fetch(`/api/catalog?type=search&category=track&q=${encodeURIComponent(seed.artist)}`)
+          .then(r => r.ok ? r.json() : null).catch(() => null);
+        const match = Array.isArray(dz?.tracks) ? dz.tracks.find((t: { id: number }) => !seen.has(`deezer:${t.id}`)) : null;
+        if (match) {
+          const nextTrack: Track = {
+            id: `deezer:${match.id}`,
+            title: match.title,
+            artist: match.artist?.name || seed.artist,
+            album: match.album?.title || "",
+            duration: match.duration || 0,
+            cover: match.album?.cover || seed.cover,
+            addedAt: Date.now(),
+            sourceType: "deezer",
+          };
+          external.current.set(nextTrack.id, nextTrack);
+          setQueue(old => [...old, nextTrack.id]);
+          rememberPlayed(currentId);
+          void play(nextTrack.id);
+          return;
+        }
+      }
+      setPlaying(false);
+    } finally {
+      fetchingNext.current = false;
+    }
+  }
+
   function step(direction: number, ended = false) {
-    if (!currentId || !queue.length) return;
-    const index = queue.indexOf(currentId);
+    if (!currentId) return;
     if (ended && repeat === "one") {
       if (ytActive.current && ytPlayer.current) { ytPlayer.current.seekTo(0, true); ytPlayer.current.playVideo(); return; }
       if (element.current) { element.current.currentTime = 0; void element.current.play().catch(() => notify("Falha na reprodução.")); }
       return;
     }
-    if (ended && index === queue.length - 1 && repeat === "off") { setPlaying(false); return; }
-    const choices = queue.filter(id => id !== currentId);
-    const next = shuffle && choices.length ? choices[Math.floor(Math.random() * choices.length)] :
-      queue[(index + direction + queue.length) % queue.length];
-    if (next) void play(next);
+    if (direction < 0) {
+      // Voltar sempre retorna para a última música escutada no histórico.
+      while (playHistory.current.length && playHistory.current[playHistory.current.length - 1] === currentId) {
+        playHistory.current.pop();
+      }
+      const prevId = playHistory.current.pop();
+      if (prevId) {
+        void play(prevId);
+        return;
+      }
+      if (queue.length > 1) {
+        const idx = queue.indexOf(currentId);
+        const fallback = queue[(idx - 1 + queue.length) % queue.length];
+        if (fallback) void play(fallback);
+      }
+      return;
+    }
+    const index = queue.indexOf(currentId);
+    const hasNext = index >= 0 && index < queue.length - 1;
+    if (shuffle && queue.length > 1) {
+      const seen = new Set(playHistory.current.slice(-10));
+      const choices = queue.filter(id => id !== currentId && !seen.has(id));
+      const pool = choices.length ? choices : queue.filter(id => id !== currentId);
+      const nextId = pool[Math.floor(Math.random() * pool.length)];
+      if (nextId) {
+        rememberPlayed(currentId);
+        void play(nextId);
+        return;
+      }
+    }
+    if (hasNext) {
+      rememberPlayed(currentId);
+      void play(queue[index + 1]);
+      return;
+    }
+    if (repeat === "all" && queue.length > 1) {
+      rememberPlayed(currentId);
+      void play(queue[0]);
+      return;
+    }
+    // Sem próxima música manual na fila: busca automaticamente uma faixa parecida (Autoplay contínuo).
+    void autoplayRelated();
   }
   stepRef.current = step;
+  toggleRef.current = toggle;
   function seek(n: number) {
     const clamped = Math.max(0, duration ? Math.min(duration, n) : n);
     if (ytActive.current && ytPlayer.current) {
@@ -275,11 +457,40 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
     }
     if (element.current && duration) { element.current.currentTime = clamped; setPosition(element.current.currentTime); }
   }
+  seekRef.current = seek;
+  const goPrevious = () => { if (position > 3) seek(0); else step(-1); };
+  prevRef.current = goPrevious;
   const value: Player = {
     current, playing, position, duration, volume, shuffle, repeat, queue, expanded, getTrack,
-    playExternal: track => { external.current.set(track.id, track); void play(track.id, queue.includes(track.id) ? queue : [track.id]); },
-    play: (id, list) => { void play(id, list ?? (queue.includes(id) ? queue : [id])); },
-    toggle, next: () => step(1), previous: () => { if (position > 3) seek(0); else step(-1); },
+    playExternal: track => {
+      if (currentId && currentId !== track.id) rememberPlayed(currentId);
+      external.current.set(track.id, track);
+      void play(track.id, queue.includes(track.id) ? queue : [track.id]);
+    },
+    play: (id, list) => {
+      if (currentId && currentId !== id) rememberPlayed(currentId);
+      void play(id, list ?? (queue.includes(id) ? queue : [id]));
+    },
+    playNext: track => {
+      external.current.set(track.id, track);
+      setQueue(old => {
+        const filtered = old.filter(id => id !== track.id);
+        const idx = currentId ? filtered.indexOf(currentId) : -1;
+        if (idx >= 0) {
+          const next = [...filtered];
+          next.splice(idx + 1, 0, track.id);
+          return next;
+        }
+        return [track.id, ...filtered];
+      });
+      notify(`"${track.title}" tocará em seguida.`);
+    },
+    enqueueTrack: track => {
+      external.current.set(track.id, track);
+      setQueue(old => [...old, track.id]);
+      notify(`"${track.title}" adicionada à fila.`);
+    },
+    toggle, next: () => step(1), previous: goPrevious,
     seek, setVolume, setShuffle, cycleRepeat: () => setRepeat(old => old === "off" ? "all" : old === "all" ? "one" : "off"),
     enqueue: id => { setQueue(old => [...old, id]); notify("Música adicionada à fila."); },
     removeQueue: index => setQueue(old => old.filter((_, i) => i !== index)),

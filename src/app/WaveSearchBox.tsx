@@ -6,10 +6,11 @@ import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
 import { toExternalTrack } from "../services/externalAudio";
 import { searchYouTubeTracks, type YouTubeCandidate } from "../services/youtubePlayer";
+import { TrackMenuButton } from "./TrackMenuButton";
 import { detailPath, go } from "./navigation";
-import { albumKey } from "./types";
+import { albumKey, type Track } from "./types";
 
-type Suggestion = { key: string; kind: "track" | "album" | "artist"; title: string; subtitle: string; cover: string; score: number; select: () => void };
+type Suggestion = { key: string; kind: "track" | "album" | "artist"; title: string; subtitle: string; cover: string; score: number; select: () => void; track?: Track; isLocal?: boolean };
 let savedQuery = "";
 export function WaveSearchBox() {
   const { library } = useLibrary();
@@ -59,36 +60,41 @@ export function WaveSearchBox() {
       const score = searchScore(q, ...fields);
       if (Number.isFinite(score)) list.push({ ...item, score });
     };
-    for (const t of library.tracks) add({ key: `local-${t.id}`, kind: "track", title: t.title, subtitle: t.artist, cover: t.cover,
+    for (const t of library.tracks) add({ key: `local-${t.id}`, kind: "track", title: t.title, subtitle: t.artist, cover: t.cover, track: t, isLocal: true,
       select: () => player.play(t.id, library.tracks.map(x => x.id)) }, t.title, t.artist, t.album);
     for (const t of new Map(library.tracks.map(t => [albumKey(t), t])).values()) add({ key: `album-${albumKey(t)}`, kind: "album", title: t.album, subtitle: t.artist, cover: t.cover,
       select: () => go(detailPath("album", albumKey(t))) }, t.album, t.artist);
     for (const t of new Map(library.tracks.map(t => [t.artist, t])).values()) add({ key: `artist-${t.artist}`, kind: "artist", title: t.artist, subtitle: "Artista", cover: t.cover,
       select: () => go(detailPath("artist", t.artist)) }, t.artist);
-    for (const t of data.tracks) add({ key: `deezer-track-${t.id}`, kind: "track", title: t.title, subtitle: t.artist?.name || "Deezer", cover: t.album?.cover || "",
-      select: () => player.playExternal(toExternalTrack(t)) }, t.title, t.artist?.name || "");
+    for (const t of data.tracks) {
+      const ext = toExternalTrack(t);
+      add({ key: `deezer-track-${t.id}`, kind: "track", title: t.title, subtitle: t.artist?.name || "Deezer", cover: t.album?.cover || "", track: ext,
+        select: () => player.playExternal(ext) }, t.title, t.artist?.name || "");
+    }
     for (const a of data.albums) add({ key: `deezer-album-${a.id}`, kind: "album", title: a.title, subtitle: a.artist?.name || "Deezer", cover: a.cover,
       select: () => go(`/catalog/album/${a.id}`) }, a.title, a.artist?.name || "");
     for (const a of data.artists) add({ key: `deezer-artist-${a.id}`, kind: "artist", title: a.name, subtitle: "Artista · Deezer", cover: a.picture,
       select: () => go(`/catalog/artist/${a.id}`) }, a.name);
     for (const yt of ytItems) {
+      const ytTrack: Track = {
+        id: `youtube:${yt.videoId}`,
+        title: yt.title,
+        artist: yt.channelTitle || "YouTube",
+        album: "YouTube",
+        duration: 0,
+        cover: yt.thumbnail || `https://i.ytimg.com/vi/${yt.videoId}/mqdefault.jpg`,
+        addedAt: Date.now(),
+        youtubeId: yt.videoId,
+        sourceType: "youtube",
+      };
       add({
         key: `yt-track-${yt.videoId}`,
         kind: "track",
         title: yt.title,
         subtitle: `${yt.channelTitle || "YouTube"} · YouTube`,
-        cover: yt.thumbnail || `https://i.ytimg.com/vi/${yt.videoId}/mqdefault.jpg`,
-        select: () => player.playExternal({
-          id: `youtube:${yt.videoId}`,
-          title: yt.title,
-          artist: yt.channelTitle || "YouTube",
-          album: "YouTube",
-          duration: 0,
-          cover: yt.thumbnail || `https://i.ytimg.com/vi/${yt.videoId}/mqdefault.jpg`,
-          addedAt: Date.now(),
-          youtubeId: yt.videoId,
-          sourceType: "youtube",
-        }),
+        cover: ytTrack.cover,
+        track: ytTrack,
+        select: () => player.playExternal(ytTrack),
       }, yt.title, yt.channelTitle || "");
     }
     const seen = new Set<string>();
@@ -130,6 +136,7 @@ export function WaveSearchBox() {
             className="suggestion-option" onMouseDown={e => e.preventDefault()} onMouseEnter={() => setActive(index)} onClick={() => select(index)}>
             {item.cover ? <img src={item.cover} alt="" /> : <span className="suggestion-cover">{kind === "track" ? <Music2 /> : kind === "album" ? <Disc3 /> : <UserRound />}</span>}
             <span><strong>{item.title}</strong><small>{item.subtitle}</small></span>
+            {item.track && <TrackMenuButton track={item.track} isLocal={item.isLocal} className="suggestion-menu-btn" />}
           </div>)}
         </div>;
       })}
