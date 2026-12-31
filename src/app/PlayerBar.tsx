@@ -1,11 +1,26 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Heart, ListMusic, MicVocal, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from "lucide-react";
 import { Dialog } from "./Dialogs";
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
 import { useUI } from "./UIProvider";
+import { loadSettings } from "./settings";
 import { time } from "./types";
 import { LyricsPanel, useTrackLyrics } from "./PlayerLyrics";
+
+function EqualizerBars({ playing }: { playing: boolean }) {
+  const [low, setLow] = useState(() => loadSettings().lowGraphics);
+  useEffect(() => {
+    const sync = () => setLow(loadSettings().lowGraphics);
+    window.addEventListener("wave-settings-updated", sync);
+    return () => window.removeEventListener("wave-settings-updated", sync);
+  }, []);
+  return (
+    <span className={`eq-bars ${playing && !low ? "is-playing" : ""}`} aria-hidden="true">
+      <i /><i /><i /><i /><i />
+    </span>
+  );
+}
 
 function PlaybackControls() {
   const p = usePlayer();
@@ -36,7 +51,9 @@ function Favorite() {
   if (!current) return null;
   const on = library.favorites.includes(current.id);
   return <button className={`round-icon ${on ? "is-on" : ""}`} aria-label={on ? "Remover dos favoritos" : "Favoritar"} onClick={() => update(old => ({
-    ...old, favorites: on ? old.favorites.filter(id => id !== current.id) : [...old.favorites, current.id],
+    ...old,
+    tracks: on || old.tracks.some(t => t.id === current.id) ? old.tracks : [current, ...old.tracks],
+    favorites: on ? old.favorites.filter(id => id !== current.id) : [...old.favorites, current.id],
   }))}><Heart size={19} fill={on ? "currentColor" : "none"} /></button>;
 }
 function QueueList() {
@@ -66,6 +83,7 @@ export function PlayerBar() {
       </div>
       <div className="player-center"><PlaybackControls /><Progress /></div>
       <div className="player-right">
+        {p.current && <EqualizerBars playing={p.playing} />}
         <button className={`round-icon ${p.expanded && panelTab === "lyrics" ? "is-on" : ""}`} disabled={!p.current} aria-label="Letras sincronizadas" onClick={openLyrics}><MicVocal size={18} /></button>
         <Volume />
         <button className="round-icon expand-button" disabled={!p.current} aria-label="Expandir player" onClick={() => p.setExpanded(true)}><ChevronUp size={20} /></button>

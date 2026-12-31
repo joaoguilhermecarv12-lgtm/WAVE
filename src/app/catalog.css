@@ -240,6 +240,51 @@
 .wave-root .lyrics-text::-webkit-scrollbar-thumb:hover { background: #ffffff40; }
 .wave-root { overflow-x: hidden; }
 
+/* Aesthetic equalizer frequency bars in the player bar */
+.eq-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; padding: 0 2px; flex-shrink: 0; }
+.eq-bars i { display: block; width: 2.5px; height: 4px; border-radius: 999px; background: linear-gradient(to top, var(--cyan), #ffffffdd); opacity: .55; transform-origin: bottom; }
+.eq-bars.is-playing i { opacity: .95; animation: wave-eq .95s ease-in-out infinite; }
+.eq-bars.is-playing i:nth-child(2) { animation-delay: .18s; animation-duration: .8s; }
+.eq-bars.is-playing i:nth-child(3) { animation-delay: .34s; animation-duration: 1.05s; }
+.eq-bars.is-playing i:nth-child(4) { animation-delay: .1s; animation-duration: .75s; }
+.eq-bars.is-playing i:nth-child(5) { animation-delay: .28s; animation-duration: .9s; }
+@keyframes wave-eq {
+  0%, 100% { height: 4px; }
+  50% { height: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .eq-bars.is-playing i { animation: none; height: 8px; } }
+
+/* Settings page */
+.settings-card { position: relative; border-radius: 24px; padding: clamp(18px, 3vw, 26px); display: grid; gap: 10px; }
+.settings-group { display: grid; gap: 12px; }
+.settings-row { display: flex; align-items: center; gap: 14px; }
+.settings-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: #ffffff10; border: 1px solid var(--line); flex-shrink: 0; }
+.settings-copy { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.settings-copy strong { font-size: 14px; font-weight: 600; }
+.settings-copy small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.settings-slider { display: grid; gap: 6px; padding-left: 52px; font-size: 12px; color: var(--muted); }
+.wave-switch { position: relative; width: 44px; height: 24px; border-radius: 999px; background: #ffffff1c; border: 1px solid #ffffff28; padding: 2px; transition: background .2s ease; flex-shrink: 0; }
+.wave-switch span { display: block; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .2s ease; }
+.wave-switch.is-on { background: var(--cyan); border-color: var(--cyan); }
+.wave-switch.is-on span { transform: translateX(20px); }
+
+/* Redesigned Liquid Glass playlist modal */
+.playlist-editor-hero { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 18px; align-items: center; }
+.playlist-cover-preview { position: relative; aspect-ratio: 1; border-radius: 18px; padding: 10px; background-size: cover; background-position: center; border: 1px solid #ffffff2a; box-shadow: 0 12px 30px #0006; display: grid; place-items: center; overflow: hidden; }
+.playlist-cover-preview img { width: 100%; height: 100%; border-radius: 12px; object-fit: cover; }
+.playlist-hero-fields { display: grid; gap: 10px; }
+.playlist-section-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+.playlist-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.playlist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: #ffffff14; border: 1px solid #ffffff24; font-size: 12px; }
+.playlist-chip button { display: grid; place-items: center; color: var(--muted); }
+.playlist-chip button:hover { color: #fff; }
+.playlist-picker-list { max-height: 190px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ffffff28 transparent; }
+@media (max-width: 600px) {
+  .playlist-editor-hero { grid-template-columns: 1fr; }
+  .playlist-cover-preview { width: 140px; margin: 0 auto; }
+  .settings-slider { padding-left: 0; }
+}
+
 .community-form { display: grid; gap: 14px; }
 .community-form label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }
 .community-form input { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); color: var(--ink); }

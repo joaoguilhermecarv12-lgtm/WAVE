@@ -32,31 +32,41 @@ export function activeLyric(lines: LrcLine[], position: number) {
 const SyncedLines = memo(function SyncedLines({ lines, active, onSeek }: { lines: LrcLine[]; active: number; onSeek?: (seconds: number) => void }) {
   const panel = useRef<HTMLDivElement>(null);
   const current = useRef<HTMLButtonElement>(null);
+  const manualUntil = useRef(0);
+  const pauseAutoScroll = () => { manualUntil.current = Date.now() + 4500; };
   useEffect(() => {
-    const box = panel.current, line = current.current;
-    if (!box || !line) return;
-    const top = line.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight / 3;
+    const line = current.current;
+    if (!line || active < 0 || Date.now() < manualUntil.current) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    box.scrollTo({ top: Math.max(0, top), behavior: reduced ? "auto" : "smooth" });
+    line.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
   }, [active]);
-  return <div className="lyrics-text synced-lyrics apple-lyrics" ref={panel} tabIndex={0} aria-label="Letra sincronizada">
-    {lines.map((line, i) => {
-      const dist = active < 0 ? i : Math.abs(i - active);
-      const cls = i === active ? "lyric-active"
-        : i < active ? (dist === 1 ? "lyric-past lyric-near" : "lyric-past lyric-far")
-        : dist === 1 ? "lyric-next lyric-near" : "lyric-far";
-      return <button
-        key={`${line.at}-${i}`}
-        type="button"
-        ref={i === active ? current : undefined}
-        className={`lyric-line ${cls}`}
-        onClick={() => onSeek?.(line.at)}
-        aria-current={i === active ? "true" : undefined}
-      >
-        {line.text || " "}
-      </button>;
-    })}
-  </div>;
+  return (
+    <div
+      className="lyrics-text synced-lyrics apple-lyrics"
+      ref={panel}
+      tabIndex={0}
+      aria-label="Letra sincronizada"
+      onWheel={pauseAutoScroll}
+      onTouchStart={pauseAutoScroll}
+    >
+      {lines.map((line, i) => {
+        const dist = active < 0 ? i : Math.abs(i - active);
+        const cls = i === active ? "lyric-active"
+          : i < active ? (dist === 1 ? "lyric-past lyric-near" : "lyric-past lyric-far")
+          : dist === 1 ? "lyric-next lyric-near" : "lyric-far";
+        return <button
+          key={`${line.at}-${i}`}
+          type="button"
+          ref={i === active ? current : undefined}
+          className={`lyric-line ${cls}`}
+          onClick={() => { manualUntil.current = 0; onSeek?.(line.at); }}
+          aria-current={i === active ? "true" : undefined}
+        >
+          {line.text || " "}
+        </button>;
+      })}
+    </div>
+  );
 });
 export function LyricsPanel({ lyrics, position, onSeek }: { lyrics: ReturnType<typeof useTrackLyrics>; position: number; onSeek?: (seconds: number) => void }) {
   const lines = useMemo(() => parseLrc(lyrics.data?.syncedLyrics || ""), [lyrics.data?.syncedLyrics]);

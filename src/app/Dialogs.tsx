@@ -35,6 +35,7 @@ export function PlaylistEditor({ playlist, initialTrack, close }: { playlist?: P
   const [description, setDescription] = useState(playlist?.description || "");
   const [cover, setCover] = useState(playlist?.cover || art(6));
   const [ids, setIds] = useState(playlist?.trackIds || (initialTrack ? [initialTrack] : []));
+  const [filter, setFilter] = useState("");
   function move(index: number, direction: number) {
     const next = [...ids];
     [next[index], next[index + direction]] = [next[index + direction], next[index]];
@@ -46,19 +47,64 @@ export function PlaylistEditor({ playlist, initialTrack, close }: { playlist?: P
     update(old => ({ ...old, playlists: playlist ? old.playlists.map(p => p.id === next.id ? next : p) : [...old.playlists, next] }));
     notify("Playlist salva."); close();
   }
-  return <Dialog title={playlist ? "Editar playlist" : "Nova playlist"} onClose={close}>
-    <form className="dialog-form" onSubmit={e => { e.preventDefault(); save(); }}>
-      <CoverField value={cover} onChange={setCover} />
-      <label>Nome<input required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder="Nome da playlist" /></label>
-      <label>Descrição<textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Sobre esta playlist" /></label>
-      <label>Adicionar música<select value="" onChange={e => { if (e.target.value) setIds([...ids, e.target.value]); }}>
-        <option value="">Selecione uma faixa</option>{library.tracks.filter(t => !ids.includes(t.id)).map(t => <option key={t.id} value={t.id}>{t.title} · {t.artist}</option>)}
-      </select></label>
-      <div className="edit-list">{ids.map((id, i) => <div key={id}><span>{library.tracks.find(t => t.id === id)?.title || "Faixa indisponível"}</span>
-        <button type="button" disabled={!i} aria-label="Mover para cima" onClick={() => move(i, -1)}><ArrowUp size={16} /></button>
-        <button type="button" disabled={i === ids.length - 1} aria-label="Mover para baixo" onClick={() => move(i, 1)}><ArrowDown size={16} /></button>
-        <button type="button" aria-label="Remover faixa" onClick={() => setIds(ids.filter(x => x !== id))}><Trash2 size={16} /></button></div>)}</div>
-      <button className="wave-primary" type="submit">Salvar playlist</button>
+  const available = library.tracks.filter(t =>
+    !ids.includes(t.id) && (!filter.trim() || `${t.title} ${t.artist}`.toLowerCase().includes(filter.trim().toLowerCase()))
+  );
+  return <Dialog title={playlist ? "Editar playlist" : "Nova playlist"} wide onClose={close}>
+    <form className="dialog-form playlist-editor-glass" onSubmit={e => { e.preventDefault(); save(); }}>
+      <div className="playlist-editor-hero">
+        <div className="playlist-cover-preview" style={{ backgroundImage: `linear-gradient(145deg, #22d3ee33, #a855f733), url(${cover})` }}>
+          <img src={cover} alt="Capa da playlist" />
+        </div>
+        <div className="playlist-hero-fields">
+          <CoverField value={cover} onChange={setCover} />
+          <label>Nome<input required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder="Ex.: Noite em alta" /></label>
+          <label>Descrição<textarea rows={2} value={description} onChange={e => setDescription(e.target.value)} placeholder="O clima dessa seleção…" /></label>
+        </div>
+      </div>
+
+      <div className="playlist-section-head">
+        <strong>Músicas selecionadas</strong>
+        <span className="track-menu-badge">{ids.length} {ids.length === 1 ? "faixa" : "faixas"}</span>
+      </div>
+      {ids.length > 0 && (
+        <div className="playlist-chips">
+          {ids.map(id => {
+            const t = library.tracks.find(x => x.id === id);
+            return (
+              <span key={id} className="playlist-chip">
+                {t?.title || "Faixa"}
+                <button type="button" aria-label={`Remover ${t?.title || "faixa"}`} onClick={() => setIds(ids.filter(x => x !== id))}>
+                  <X size={13} />
+                </button>
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      <label>Adicionar da sua biblioteca
+        <input type="search" value={filter} onChange={e => setFilter(e.target.value)} placeholder="Filtrar por música ou artista…" />
+      </label>
+      <div className="edit-list playlist-picker-list">
+        {available.slice(0, 12).map(t => (
+          <div key={t.id}>
+            <span><strong>{t.title}</strong><small className="muted"> · {t.artist}</small></span>
+            <button type="button" className="aura-pill" onClick={() => setIds([...ids, t.id])}>+ Adicionar</button>
+          </div>
+        ))}
+        {!available.length && <p className="muted">{library.tracks.length ? "Nenhuma outra faixa corresponde ao filtro." : "Ouça ou importe músicas para adicioná-las aqui."}</p>}
+      </div>
+
+      {ids.length > 1 && (
+        <div className="edit-list">
+          {ids.map((id, i) => <div key={id}><span>{library.tracks.find(t => t.id === id)?.title || "Faixa indisponível"}</span>
+            <button type="button" disabled={!i} aria-label="Mover para cima" onClick={() => move(i, -1)}><ArrowUp size={16} /></button>
+            <button type="button" disabled={i === ids.length - 1} aria-label="Mover para baixo" onClick={() => move(i, 1)}><ArrowDown size={16} /></button>
+            <button type="button" aria-label="Remover faixa" onClick={() => setIds(ids.filter(x => x !== id))}><Trash2 size={16} /></button></div>)}
+        </div>
+      )}
+      <button className="wave-primary" type="submit">{playlist ? "Salvar alterações" : "Criar playlist"}</button>
     </form>
   </Dialog>;
 }

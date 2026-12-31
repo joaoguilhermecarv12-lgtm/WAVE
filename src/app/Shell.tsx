@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   AudioLines, Clock3, Compass, Disc3, Expand, Heart, Home, LibraryBig, ListMusic,
-  ListVideo, LogOut, Mic2, Music2, Plus, Radio, Search, UserRound,
+  ListVideo, LogOut, Mic2, Music2, Plus, Radio, Search, Settings, UserRound,
 } from "lucide-react";
 import { AlbumsPage, ArtistsPage, ExplorePage, HomePage, LibraryPage, PlaylistsPage, RadioPage, RecentPage, SearchPage, TracksPage } from "./Pages";
 import { ProfilePage } from "./ProfilePage";
+import { SettingsPage } from "./SettingsPage";
 import { DetailPage } from "./DetailPage";
 import { PlayerBar, QueueDialog } from "./PlayerBar";
 import { useLibrary } from "./LibraryProvider";
@@ -46,11 +47,15 @@ function greeting() {
 export function Shell() {
   const path = usePath();
   const [queueOpen, setQueueOpen] = useState(false);
+  const [updateReady, setUpdateReady] = useState<string | null>(null);
   const { library } = useLibrary();
   const player = usePlayer();
   const ui = useUI();
   const { user, signOut } = useAuth();
   const leave = () => void signOut().then(() => window.location.assign("/login"));
+  useEffect(() => window.waveDesktop?.onUpdateStatus?.(payload => {
+    if (payload.status === "downloaded") setUpdateReady(payload.version || "nova");
+  }), []);
   const scroll = useRef<HTMLElement>(null);
   const tab = activeTab(path);
   useEffect(() => { scroll.current?.scrollTo(0, 0); }, [path]);
@@ -86,14 +91,14 @@ export function Shell() {
     "/search": <SearchPage />, "/library": <LibraryPage />, "/favorites": <LibraryPage initialTab="Favoritas" />,
     "/saved-albums": <LibraryPage initialTab="Álbuns" />, "/recent": <RecentPage />,
     "/artists": <ArtistsPage />, "/albums": <AlbumsPage />, "/tracks": <TracksPage />, "/playlists": <PlaylistsPage />,
-    "/profile": <ProfilePage />,
+    "/profile": <ProfilePage />, "/settings": <SettingsPage />,
   };
   function links(items: typeof main) {
     return items.filter(item => item.path !== "/search").map(({ path: target, label, icon: Icon }) => <button key={target}
       className={`nav-item ${path === target ? "active" : ""}`} aria-current={path === target ? "page" : undefined}
       onClick={() => { go(target); if (target === "/search") requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".search-field-glass input")?.focus()); }}><Icon size={17} /><span>{label}</span></button>);
   }
-  const title = path === "/profile" ? "Perfil" : [...main, ...collection].find(i => i.path === path)?.label || "Coleção";
+  const title = path === "/profile" ? "Perfil" : path === "/settings" ? "Configurações" : [...main, ...collection].find(i => i.path === path)?.label || "Coleção";
   return <div className="wave-app aura-shell">
     <aside className="wave-sidebar liquid-glass">
       <div className="aura-brand"><span className="aura-mark"><AudioLines size={20} /></span><strong>Wave.</strong><small>HI-RES</small></div>
@@ -111,6 +116,7 @@ export function Shell() {
         <button className="nav-item" onClick={() => go("/radio")}><Radio size={16} />Rádio</button>
         <button className="nav-item" onClick={() => go("/tracks")}><Music2 size={16} />Músicas</button>
         <button className={`nav-item ${path === "/profile" ? "active" : ""}`} onClick={() => go("/profile")}><UserRound size={16} />Perfil</button>
+        <button className={`nav-item ${path === "/settings" ? "active" : ""}`} onClick={() => go("/settings")}><Settings size={16} />Configurações</button>
         {user && <button className="nav-item" onClick={leave}><LogOut size={16} />Sair</button>}
       </nav>
       <button className="side-profile" onClick={() => go("/profile")}>
@@ -132,6 +138,13 @@ export function Shell() {
       <div className="page-enter" key={path}>{pages[path] || (path.startsWith("/catalog/") ? <CatalogDetailPage path={path} /> : <DetailPage path={path} />)}</div>
     </main>
     <PlayerBar />
+    {updateReady && (
+      <div className="wave-toast liquid-glass" role="status">
+        <span>Atualização v{updateReady} pronta!</span>
+        <button className="wave-primary" onClick={() => void window.waveDesktop?.quitAndInstall?.()}>Reiniciar e atualizar</button>
+        <button onClick={() => setUpdateReady(null)} aria-label="Fechar aviso">×</button>
+      </div>
+    )}
     {queueOpen && <QueueDialog close={() => setQueueOpen(false)} />}
     <nav className="aura-tabbar liquid-glass" aria-label="Navegação móvel" style={{ "--tab-index": tab } as CSSProperties}>
       <span className="tab-lens" aria-hidden="true" />

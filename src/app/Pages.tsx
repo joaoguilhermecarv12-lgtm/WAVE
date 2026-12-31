@@ -58,12 +58,10 @@ export function LibraryPage({ initialTab = "Músicas" }: { initialTab?: string }
   return <div className="page-content"><div className="page-intro"><span className="eyebrow">Coleção pessoal</span><h1>Biblioteca</h1><p>Suas músicas e suas seleções em um só lugar.</p></div>
     <div className="tabs">{tabs.map(t => <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{t}</button>)}</div>
     <div className="section-title"><h2>{tab}</h2><button className="wave-secondary" onClick={tab === "Playlists" ? () => ui.playlist() : ui.importFiles}>{tab === "Playlists" ? "Nova playlist" : "Importar músicas"}</button></div>
-    {tab === "Álbuns" ? (albums.length ? <Albums tracks={albums.filter(t => library.savedAlbums.includes(albumKey(t)))} /> : <Empty title="Nenhum álbum" text="Importe músicas para criar sua coleção de álbuns." />) :
-      tab === "Artistas" ? (artists.length ? <Artists tracks={artists.filter(t => library.followedArtists.includes(t.artist))} /> : <Empty title="Nenhum artista seguido" text="Abra um artista para segui-lo." />) :
+    {tab === "Álbuns" ? (albums.length ? <Albums tracks={[...albums.filter(t => library.savedAlbums.includes(albumKey(t))), ...albums.filter(t => !library.savedAlbums.includes(albumKey(t)))]} /> : <Empty title="Nenhum álbum" text="Ouça ou importe músicas para preencher seus álbuns." />) :
+      tab === "Artistas" ? (artists.length ? <Artists tracks={[...artists.filter(t => library.followedArtists.includes(t.artist)), ...artists.filter(t => !library.followedArtists.includes(t.artist))]} /> : <Empty title="Nenhum artista" text="Ouça ou importe músicas para ver seus artistas aqui." />) :
       tab === "Playlists" ? (library.playlists.length ? <Playlists /> : <Empty title="Nenhuma playlist" text="Crie uma seleção com suas músicas." action="Criar playlist" onAction={() => ui.playlist()} />) :
       selected.length ? <TrackList tracks={selected} /> : <Empty title="Nada por aqui ainda" text="Importe músicas ou comece a ouvir para preencher esta seção." action="Importar músicas" onAction={ui.importFiles} />}
-    {tab === "Álbuns" && albums.length > 0 && !library.savedAlbums.length && <Empty title="Nenhum álbum salvo" text="Abra um álbum e selecione Salvar álbum." />}
-    {tab === "Artistas" && artists.length > 0 && !library.followedArtists.length && <Empty title="Nenhum artista seguido" text="Abra um artista para segui-lo." />}
   </div>;
 }
 export function RecentPage() {

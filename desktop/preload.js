@@ -7,4 +7,12 @@ contextBridge.exposeInMainWorld('waveDesktop', {
     ipcRenderer.on('wave:oauth-callback', handler);
     return () => ipcRenderer.removeListener('wave:oauth-callback', handler);
   },
+  getVersion: () => ipcRenderer.invoke('wave:get-version'),
+  checkForUpdates: () => ipcRenderer.invoke('wave:check-update'),
+  quitAndInstall: () => ipcRenderer.invoke('wave:quit-and-install'),
+  onUpdateStatus: listener => {
+    const handler = (_event, payload) => listener(payload);
+    ipcRenderer.on('wave:update-status', handler);
+    return () => ipcRenderer.removeListener('wave:update-status', handler);
+  },
 });

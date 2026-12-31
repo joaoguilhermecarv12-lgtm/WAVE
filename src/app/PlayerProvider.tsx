@@ -4,6 +4,30 @@ import { localAudio, type AudioSource } from "./storage";
 import type { Track } from "./types";
 import { resolveExternalAudio } from "../services/externalAudio";
 import { describeYouTubeError, extractYouTubeId, loadYouTubeAPI, searchYouTubeTracks, type YouTubeCandidate, type YTPlayerInstance } from "../services/youtubePlayer";
+import { loadSettings, type WaveSettings } from "./settings";
+
+const PLAYER_STATE_KEY = "wave_player_state";
+
+type SavedPlayerState = {
+  currentId: string;
+  currentTrack?: Track;
+  position: number;
+  duration: number;
+  queue: string[];
+  history: string[];
+  volume: number;
+  shuffle: boolean;
+  repeat: RepeatMode;
+  wasPlaying: boolean;
+};
+
+function readSavedPlayerState(): SavedPlayerState | null {
+  try {
+    const raw = localStorage.getItem(PLAYER_STATE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as SavedPlayerState;
+  } catch { return null; }
+}
 
 type RepeatMode = "off" | "all" | "one";
 type Player = {
@@ -32,17 +56,30 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   const ytCandidateIndex = useRef(0);
   const objectUrl = useRef("");
   const request = useRef(0);
-  const [currentId, setCurrentId] = useState("");
-  const [queue, setQueue] = useState<string[]>([]);
+  const restored = useRef<SavedPlayerState | null>(null);
+  if (restored.current === null) restored.current = readSavedPlayerState();
+  const [currentId, setCurrentId] = useState(() => restored.current?.currentId || "");
+  const [queue, setQueue] = useState<string[]>(() => Array.isArray(restored.current?.queue) ? restored.current!.queue : []);
   const [playing, setPlaying] = useState(false);
-  const [position, setPosition] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(.75);
-  const [shuffle, setShuffle] = useState(false);
-  const [repeat, setRepeat] = useState<RepeatMode>("off");
+  const [position, setPosition] = useState(() => Number(restored.current?.position) || 0);
+  const [duration, setDuration] = useState(() => Number(restored.current?.duration) || 0);
+  const [volume, setVolume] = useState(() => {
+    const v = Number(restored.current?.volume);
+    return Number.isFinite(v) && v >= 0 && v <= 1 ? v : 0.75;
+  });
+  const [shuffle, setShuffle] = useState(() => Boolean(restored.current?.shuffle));
+  const [repeat, setRepeat] = useState<RepeatMode>(() =>
+    restored.current?.repeat === "all" || restored.current?.repeat === "one" ? restored.current.repeat : "off"
+  );
   const [expanded, setExpanded] = useState(false);
   const external = useRef(new Map<string, Track>());
-  const playHistory = useRef<string[]>([]);
+  const playHistory = useRef<string[]>(Array.isArray(restored.current?.history) ? restored.current!.history : []);
+  const settingsRef = useRef<WaveSettings>(loadSettings());
+  const pendingResumeSeek = useRef<number>(Number(restored.current?.position) || 0);
+  const restoredNotified = useRef(false);
+  if (restored.current?.currentTrack && !external.current.has(restored.current.currentTrack.id)) {
+    external.current.set(restored.current.currentTrack.id, restored.current.currentTrack);
+  }
   const fetchingNext = useRef(false);
   const stepRef = useRef<(direction: number, ended?: boolean) => void>(() => {});
   const toggleRef = useRef<() => void>(() => {});
@@ -55,11 +92,54 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   const getTrack = (id: string) => library.tracks.find(t => t.id === id) ?? external.current.get(id);
   const current = getTrack(currentId);
   useEffect(() => {
-    if (element.current) element.current.volume = volume;
-    if (ytPlayer.current) {
-      try { ytPlayer.current.setVolume(Math.round(volume * 100)); } catch { /* not ready */ }
+    const syncSettings = () => { settingsRef.current = loadSettings(); };
+    window.addEventListener("wave-settings-updated", syncSettings);
+    return () => window.removeEventListener("wave-settings-updated", syncSettings);
+  }, []);
+  useEffect(() => {
+    if (restored.current?.wasPlaying && restored.current.currentId && !restoredNotified.current) {
+      restoredNotified.current = true;
+      notify("Player restaurado. Toque em reproduzir para continuar.");
     }
-  }, [volume]);
+  }, []);
+  useEffect(() => {
+    const save = () => {
+      try {
+        const snapshot: SavedPlayerState = {
+          currentId,
+          currentTrack: currentId ? getTrack(currentId) : undefined,
+          position,
+          duration,
+          queue,
+          history: playHistory.current.slice(-50),
+          volume,
+          shuffle,
+          repeat,
+          wasPlaying: playing,
+        };
+        localStorage.setItem(PLAYER_STATE_KEY, JSON.stringify(snapshot));
+      } catch { /* armazenamento indisponível */ }
+    };
+    const timer = window.setTimeout(save, 400);
+    return () => window.clearTimeout(timer);
+  }, [currentId, position, duration, queue, volume, shuffle, repeat, playing]);
+  useEffect(() => {
+    // Crossfade volume ramp during final seconds of a track (opt-in in Settings)
+    const { crossfadeEnabled, crossfadeSeconds } = settingsRef.current;
+    let effective = volume;
+    if (crossfadeEnabled && playing && duration > crossfadeSeconds * 2) {
+      const remaining = duration - position;
+      if (remaining > 0 && remaining <= crossfadeSeconds) {
+        effective = volume * Math.max(0.05, remaining / crossfadeSeconds);
+      } else if (position >= 0 && position < Math.min(crossfadeSeconds, 2.5)) {
+        effective = volume * Math.max(0.15, position / Math.min(crossfadeSeconds, 2.5));
+      }
+    }
+    if (element.current) element.current.volume = effective;
+    if (ytPlayer.current) {
+      try { ytPlayer.current.setVolume(Math.round(effective * 100)); } catch { /* not ready */ }
+    }
+  }, [volume, position, duration, playing]);
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (!ytActive.current || !ytPlayer.current) return;
@@ -336,6 +416,14 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
     }
     const el = element.current;
     if (!el || !currentId) { notify("Escolha uma música da biblioteca para reproduzir."); return; }
+    if (!el.getAttribute("src")) {
+      const resumeAt = pendingResumeSeek.current;
+      pendingResumeSeek.current = 0;
+      void play(currentId, queue.length ? queue : [currentId]).then(() => {
+        if (resumeAt > 2) seekRef.current(resumeAt);
+      });
+      return;
+    }
     if (el.paused) void el.play().catch(() => notify("Não foi possível retomar a reprodução."));
     else el.pause();
   }
@@ -495,7 +583,14 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
     current, playing, position, duration, volume, shuffle, repeat, queue, expanded, getTrack,
     playExternal: track => {
       if (currentId && currentId !== track.id) rememberPlayed(currentId);
+      pendingResumeSeek.current = 0;
       external.current.set(track.id, track);
+      // Persist track metadata in library so Histórico / Favoritas / Álbuns / Artistas always reflect played tracks.
+      update(old => ({
+        ...old,
+        tracks: old.tracks.some(t => t.id === track.id) ? old.tracks : [track, ...old.tracks],
+        history: [track.id, ...old.history.filter(id => id !== track.id)].slice(0, 100),
+      }));
       void play(track.id, queue.includes(track.id) ? queue : [track.id]);
     },
     play: (id, list) => {

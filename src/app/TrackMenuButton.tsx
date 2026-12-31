@@ -80,9 +80,13 @@ export function TrackMenuButton({ track, isLocal = false, className = "", onBefo
     action();
   };
 
+  const ensureInLibrary = (old: typeof library) =>
+    old.tracks.some(t => t.id === track.id) ? old.tracks : [track, ...old.tracks];
+
   const toggleFavorite = () => {
     update(old => ({
       ...old,
+      tracks: favorite ? old.tracks : ensureInLibrary(old),
       favorites: favorite ? old.favorites.filter(id => id !== track.id) : [...old.favorites, track.id],
     }));
     notify(favorite ? "Removido dos favoritos." : "Adicionado aos favoritos.");
@@ -130,7 +134,10 @@ export function TrackMenuButton({ track, isLocal = false, className = "", onBefo
         <Heart size={16} fill={favorite ? "currentColor" : "none"} className={favorite ? "is-on" : ""} />
         <span>{favorite ? "Remover dos favoritos" : "Favoritar"}</span>
       </button>
-      <button type="button" className="track-menu-item" onClick={run(() => ui.addToPlaylist(track.id))}>
+      <button type="button" className="track-menu-item" onClick={run(() => {
+        update(old => ({ ...old, tracks: ensureInLibrary(old) }));
+        ui.addToPlaylist(track.id);
+      })}>
         <Plus size={16} /><span>Adicionar à playlist</span>
       </button>
       {isLocal && (

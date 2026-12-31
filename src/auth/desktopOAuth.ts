@@ -1,11 +1,22 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 
+export type WaveUpdateStatus = {
+  status: "checking" | "available" | "up-to-date" | "downloading" | "downloaded" | "error" | "dev";
+  version?: string;
+  percent?: number;
+  message?: string;
+};
+
 declare global {
   interface Window {
     waveDesktop?: {
       openOAuth: (url: string) => Promise<void>;
       onOAuthCallback: (listener: (url: string) => void) => () => void;
+      getVersion?: () => Promise<string>;
+      checkForUpdates?: () => Promise<WaveUpdateStatus>;
+      quitAndInstall?: () => Promise<void>;
+      onUpdateStatus?: (listener: (payload: WaveUpdateStatus) => void) => () => void;
     };
   }
 }
