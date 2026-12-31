@@ -18,8 +18,17 @@ function CatalogCard({ kind, id, cover, title, subtitle }: { kind: CatalogKind; 
   </button>;
 }
 function TrackCards({ tracks }: { tracks: CatalogTrack[] }) {
-  return <div className="media-grid editorial-cards">{tracks.map(t => <CatalogCard key={t.id} kind="track" id={t.id}
-    cover={t.album?.cover || ""} title={t.title} subtitle={t.artist?.name || "Artista"} />)}</div>;
+  const player = usePlayer();
+  return <div className="media-grid editorial-cards">{tracks.map(t => (
+    <button key={t.id} className="media-card" onClick={() => player.playExternal(toExternalTrack(t))}>
+      <span className="media-cover">
+        {t.album?.cover ? <img src={t.album.cover} alt="" loading="lazy" /> : <span className="cover-placeholder"><Disc3 /></span>}
+        <span className="card-arrow" aria-hidden="true"><Play size={14} fill="currentColor" /></span>
+      </span>
+      <strong>{t.title}</strong>
+      <small>{t.artist?.name || "Artista"}</small>
+    </button>
+  ))}</div>;
 }
 function AlbumCards({ albums }: { albums: CatalogAlbum[] }) {
   return <div className="media-grid editorial-cards">{albums.map(a => <CatalogCard key={a.id} kind="album" id={a.id}
@@ -90,11 +99,10 @@ export function CatalogDetailPage({ path }: { path: string }) {
       <div>{kind !== "track" && <span className="eyebrow">Deezer · {kind === "album" ? "Álbum" : "Artista"}</span>}
         <h2>{title}</h2>
         {"artist" in item && item.artist && <p>{item.artist.name}</p>}
-        {kind === "track" && "title" in item && "duration" in item && <button className="aura-pill" onClick={() => player.playExternal(toExternalTrack(item))}><Play size={15} /> Reproduzir</button>}
       </div>
     </section>
     {data.tracks.length > 0 && <section><SectionTitle title="Músicas" /><div className="catalog-track-list">{data.tracks.map(t =>
-      <button key={t.id} onClick={() => go(catalogPath("track", t.id))}><span>{t.title}<small>{t.artist?.name}</small></span><time>{time(t.duration)}</time></button>)}</div></section>}
+      <button key={t.id} onClick={() => player.playExternal(toExternalTrack(t))}><span>{t.title}<small>{t.artist?.name}</small></span><time>{time(t.duration)}</time></button>)}</div></section>}
     {data.albums.length > 0 && <section><SectionTitle title="Álbuns" /><AlbumCards albums={data.albums} /></section>}
   </div>;
 }

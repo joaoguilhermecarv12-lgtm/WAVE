@@ -4,6 +4,7 @@ import { useCatalogSearch } from "../services/musicApi";
 import { searchScore } from "./searchMatching";
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
+import { toExternalTrack } from "../services/externalAudio";
 import { detailPath, go } from "./navigation";
 import { albumKey } from "./types";
 
@@ -32,7 +33,7 @@ export function WaveSearchBox() {
     for (const t of new Map(library.tracks.map(t => [t.artist, t])).values()) add({ key: `artist-${t.artist}`, kind: "artist", title: t.artist, subtitle: "Artista", cover: t.cover,
       select: () => go(detailPath("artist", t.artist)) }, t.artist);
     for (const t of data.tracks) add({ key: `deezer-track-${t.id}`, kind: "track", title: t.title, subtitle: t.artist?.name || "Deezer", cover: t.album?.cover || "",
-      select: () => go(`/catalog/track/${t.id}`) }, t.title, t.artist?.name || "");
+      select: () => player.playExternal(toExternalTrack(t)) }, t.title, t.artist?.name || "");
     for (const a of data.albums) add({ key: `deezer-album-${a.id}`, kind: "album", title: a.title, subtitle: a.artist?.name || "Deezer", cover: a.cover,
       select: () => go(`/catalog/album/${a.id}`) }, a.title, a.artist?.name || "");
     for (const a of data.artists) add({ key: `deezer-artist-${a.id}`, kind: "artist", title: a.name, subtitle: "Artista · Deezer", cover: a.picture,

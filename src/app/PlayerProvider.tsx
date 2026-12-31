@@ -134,7 +134,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
         const source = await resolveExternalAudio(id.slice(7));
         if (ticket !== request.current) return;
         const known = external.current.get(id);
-        if (known) external.current.set(id, { ...known, preview: source.preview });
+        if (known) external.current.set(id, { ...known, preview: false });
         el.src = source.url;
         await el.play();
         return;
@@ -156,8 +156,8 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
       if (ticket !== request.current) return;
       setPlaying(false);
       notify(error instanceof DOMException && error.name === "NotAllowedError" ? "Toque em reproduzir para iniciar." :
-        id.startsWith("youtube:") ? "Não foi possível carregar o vídeo oficial do YouTube." :
-        id.startsWith("deezer:") ? "Prévia indisponível para esta faixa." : "Não foi possível reproduzir este arquivo de áudio.");
+        id.startsWith("youtube:") ? "Áudio indisponível para esta faixa no YouTube." :
+        id.startsWith("deezer:") ? "Áudio indisponível para esta faixa." : "Não foi possível reproduzir este arquivo de áudio.");
     }
   }
   function releaseObjectUrl() {

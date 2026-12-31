@@ -13,7 +13,7 @@ function album(a) {
 function track(t) {
   if (!t?.id) return null;
   return { id: t.id, title: t.title || "", duration: t.duration || 0,
-    artist: artist(t.artist), album: album(t.album), link: t.link || "", preview: image(t.preview) };
+    artist: artist(t.artist), album: album(t.album), link: t.link || "" };
 }
 const list = (value, map) => (Array.isArray(value) ? value : value?.data || []).map(map).filter(Boolean);
 export default async function deezer(req, res) {
