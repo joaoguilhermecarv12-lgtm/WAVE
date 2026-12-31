@@ -7,6 +7,46 @@ import { describeYouTubeError, extractYouTubeId, loadYouTubeAPI, searchYouTubeTr
 import { loadSettings, type WaveSettings } from "./settings";
 
 const PLAYER_STATE_KEY = "wave_player_state";
+const YT_CACHE_KEY = "wave_yt_cache";
+const YT_CACHE_TTL = 24 * 60 * 60 * 1000;
+
+type YtCacheEntry = {
+  videoId: string;
+  candidateVideoIds: string[];
+  source: "youtube";
+  duration: number;
+  resolvedAt: number;
+};
+
+function readYtCache(): Record<string, YtCacheEntry> {
+  try {
+    const raw = localStorage.getItem(YT_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, YtCacheEntry>) : {};
+  } catch { return {}; }
+}
+
+function saveYtCache(trackId: string, entry: YtCacheEntry) {
+  try {
+    const cache = readYtCache();
+    cache[trackId] = entry;
+    const keys = Object.keys(cache);
+    if (keys.length > 150) {
+      keys.sort((a, b) => (cache[a]?.resolvedAt || 0) - (cache[b]?.resolvedAt || 0))
+        .slice(0, keys.length - 150)
+        .forEach(k => delete cache[k]);
+    }
+    localStorage.setItem(YT_CACHE_KEY, JSON.stringify(cache));
+  } catch { /* armazenamento indisponível */ }
+}
+
+function cleanTrackQuery(title: string, artist: string): string {
+  const cleanTitle = title
+    .replace(/\s*[\(\[][^\)\]]*(official|oficial|music video|lyric|lyrics|audio|clipe|hd|4k|visualizer|remaster)[^\)\]]*[\)\]]/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const cleanArtist = artist.replace(/\s*-\s*topic$/i, "").trim();
+  return `${cleanTitle || title} ${cleanArtist}`.trim();
+}
 
 type SavedPlayerState = {
   currentId: string;
@@ -54,6 +94,7 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
   const ytActive = useRef(false);
   const ytCandidates = useRef<YouTubeCandidate[]>([]);
   const ytCandidateIndex = useRef(0);
+  const ytFreshRetried = useRef(false);
   const objectUrl = useRef("");
   const request = useRef(0);
   const restored = useRef<SavedPlayerState | null>(null);
@@ -275,18 +316,51 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
             const code = e?.data ?? -1;
             const detail = describeYouTubeError(code);
             console.warn("[Wave Player] YouTube onError:", code, detail, ytCandidates.current[ytCandidateIndex.current]);
-            // Se o vídeo bloquear embed (101/150), não existir (100) ou falhar no HTML5 (5), tenta o próximo candidato.
-            if ([5, 100, 101, 150].includes(code) && ytCandidateIndex.current + 1 < ytCandidates.current.length) {
+            // Tenta automaticamente o próximo candidato salvo para códigos 2, 5, 100, 101 ou 150.
+            if ([2, 5, 100, 101, 150].includes(code) && ytCandidateIndex.current + 1 < ytCandidates.current.length) {
               ytCandidateIndex.current += 1;
               const nextCandidate = ytCandidates.current[ytCandidateIndex.current];
               console.info("[Wave Player] Tentando próximo vídeo do YouTube:", nextCandidate.videoId, nextCandidate.title);
               try {
                 ytPlayer.current?.loadVideoById(nextCandidate.videoId);
                 return;
-              } catch { /* fall through to error */ }
+              } catch { /* fall through */ }
+            }
+            // Se todos os candidatos em cache falharem, faz uma nova busca limpa antes de exibir erro.
+            if (!ytFreshRetried.current && currentId) {
+              const seed = getTrack(currentId);
+              if (seed?.title) {
+                ytFreshRetried.current = true;
+                const q = cleanTrackQuery(seed.title, seed.artist || "");
+                void searchYouTubeTracks(q).then(res => {
+                  if (!ytActive.current) return;
+                  const tried = new Set(ytCandidates.current.map(c => c.videoId));
+                  const fresh = res.items.filter(item => !tried.has(item.videoId));
+                  if (fresh.length > 0) {
+                    ytCandidates.current = fresh;
+                    ytCandidateIndex.current = 0;
+                    saveYtCache(currentId, {
+                      videoId: fresh[0].videoId,
+                      candidateVideoIds: fresh.map(x => x.videoId),
+                      source: "youtube",
+                      duration: fresh[0].duration || seed.duration || 0,
+                      resolvedAt: Date.now(),
+                    });
+                    ytPlayer.current?.loadVideoById(fresh[0].videoId);
+                    return;
+                  }
+                  setPlaying(false);
+                  notify(res.reason === "missing_api_key"
+                    ? "YOUTUBE_API_KEY não configurada na Vercel."
+                    : res.reason === "quota_exceeded"
+                    ? "Cota da YouTube API excedida. Tente mais tarde."
+                    : `Áudio indisponível (${code === 101 || code === 150 ? "embed_blocked" : `YT ${code}`}).`);
+                });
+                return;
+              }
             }
             setPlaying(false);
-            notify(`Áudio indisponível para esta faixa (${code === 101 || code === 150 ? "embed bloqueado" : `YT ${code}`}).`);
+            notify(`Áudio indisponível para esta faixa (${code === 101 || code === 150 ? "embed_blocked" : `YT ${code}`}).`);
           },
         },
       });
@@ -334,7 +408,9 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
         } catch {
           if (ticket !== request.current) return;
           // Sem EXTERNAL_AUDIO_API_URL, tenta reproduzir a faixa completa via YouTube IFrame oficial se houver youtube_id conhecido.
-          let videoId = known?.youtubeId || extractYouTubeId(known?.id?.startsWith("youtube:") ? known.id.slice(8) : "");
+          const cached = readYtCache()[id];
+          const freshCache = cached && (Date.now() - cached.resolvedAt) < YT_CACHE_TTL ? cached : null;
+          let videoId = known?.youtubeId || freshCache?.videoId || extractYouTubeId(known?.id?.startsWith("youtube:") ? known.id.slice(8) : "");
           if (!videoId && known?.title) {
             const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
             const targetTitle = norm(known.title);
@@ -353,8 +429,14 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
           }
           if (ticket !== request.current) return;
           if (videoId) {
-            ytCandidates.current = [{ videoId, title: known?.title || "", channelTitle: known?.artist || "" }];
+            const fallbackIds = (freshCache?.candidateVideoIds || [videoId]).filter(Boolean);
+            ytCandidates.current = [...new Set([videoId, ...fallbackIds])].map(vid => ({
+              videoId: vid,
+              title: known?.title || "",
+              channelTitle: known?.artist || "",
+            }));
             ytCandidateIndex.current = 0;
+            ytFreshRetried.current = false;
             ytActive.current = true;
             setPlaying(true);
             update(old => ({ ...old, history: [id, ...old.history.filter(x => x !== id)].slice(0, 100) }));
@@ -362,24 +444,35 @@ export function PlayerProvider({ children, source }: { children: ReactNode; sour
             return;
           }
           if (known?.title) {
-            const searchQuery = `${known.title} ${known.artist}`.trim();
+            const searchQuery = cleanTrackQuery(known.title, known.artist || "");
             const result = await searchYouTubeTracks(searchQuery);
             if (ticket !== request.current) return;
             if (result.items.length > 0) {
               ytCandidates.current = result.items;
               ytCandidateIndex.current = 0;
+              ytFreshRetried.current = true;
+              saveYtCache(id, {
+                videoId: result.items[0].videoId,
+                candidateVideoIds: result.items.map(i => i.videoId),
+                source: "youtube",
+                duration: result.items[0].duration || known.duration || 0,
+                resolvedAt: Date.now(),
+              });
               ytActive.current = true;
               setPlaying(true);
               update(old => ({ ...old, history: [id, ...old.history.filter(x => x !== id)].slice(0, 100) }));
               await ensureYouTube(result.items[0].videoId, ticket);
               return;
             }
-            console.warn("[Wave Player] /api/youtube-search sem áudio:", result.reason, result.error, result.detail);
+            console.warn("[Wave Player] /api/youtube-search falhou:", result.reason, result.error, result.detail);
             if (result.reason === "missing_api_key") {
               throw new Error("YOUTUBE_API_KEY não configurada na Vercel.");
             }
             if (result.reason === "quota_exceeded") {
               throw new Error("Cota da YouTube API excedida. Tente mais tarde.");
+            }
+            if (result.reason === "network_error") {
+              throw new Error("Erro de rede ao buscar áudio. Tente novamente.");
             }
           }
           throw new Error("Áudio indisponível para esta faixa.");

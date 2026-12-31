@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import {
-  Download, Heart, ListEnd, ListPlus, MoreHorizontal, Pencil, Plus, Share2, UserRound, X,
+  Download, Heart, ListEnd, ListPlus, MoreHorizontal, Pencil, Plus, Share2, Trash2, UserRound, X,
 } from "lucide-react";
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
@@ -14,9 +14,10 @@ type TrackMenuProps = {
   isLocal?: boolean;
   className?: string;
   onBeforeOpen?: () => void;
+  onRemoveHistory?: () => void;
 };
 
-export function TrackMenuButton({ track, isLocal = false, className = "", onBeforeOpen }: TrackMenuProps) {
+export function TrackMenuButton({ track, isLocal = false, className = "", onBeforeOpen, onRemoveHistory }: TrackMenuProps) {
   const { library, update, notify } = useLibrary();
   const player = usePlayer();
   const ui = useUI();
@@ -154,6 +155,11 @@ export function TrackMenuButton({ track, isLocal = false, className = "", onBefo
       <button type="button" className="track-menu-item" onClick={run(shareTrack)}>
         <Share2 size={16} /><span>Copiar link / Compartilhar</span>
       </button>
+      {onRemoveHistory && (
+        <button type="button" className="track-menu-item" onClick={run(onRemoveHistory)}>
+          <Trash2 size={16} /><span>Remover do histórico</span>
+        </button>
+      )}
     </>
   );
 

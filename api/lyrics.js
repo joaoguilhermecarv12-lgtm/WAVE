@@ -63,6 +63,18 @@ async function lookup(title, artist, album, duration, cachedOnly) {
     (duration && row.duration && Math.abs(row.duration - duration) > 2) || (album && norm(row.albumName) !== norm(album))) return null;
   return lyrics(row);
 }
+async function lookupLyricsOvh(title, artist) {
+  try {
+    const url = `https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`;
+    const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(5000) });
+    if (!response.ok) return null;
+    const data = await response.json().catch(() => null);
+    const text = typeof data?.lyrics === "string" ? data.lyrics.trim() : "";
+    return text ? { plainLyrics: text, syncedLyrics: null } : null;
+  } catch {
+    return null;
+  }
+}
 export default async function getLyrics(req, res) {
   if (req.method !== "GET") { res.setHeader("Allow", "GET"); return json(res, 405, { error: "Método não permitido." }); }
   const p = params(req);
@@ -111,12 +123,16 @@ export default async function getLyrics(req, res) {
   try {
     let work = pending.get(key);
     if (!work) {
-      work = lookup(title, artist, album, Math.round(duration), cachedOnly).then(value => {
-        if (!value?.error) {
+      work = lookup(title, artist, album, Math.round(duration), cachedOnly).then(async value => {
+        // Fallback silencioso para Lyrics.ovh apenas quando LRCLIB retorna vazio (404 / null).
+        const resolved = (value === null && !cachedOnly)
+          ? await lookupLyricsOvh(title, artist)
+          : value;
+        if (!resolved?.error) {
           if (cache.size >= 256) cache.delete(cache.keys().next().value);
-          cache.set(key, { value, expires: Date.now() + (value ? 3600000 : 300000) });
+          cache.set(key, { value: resolved, expires: Date.now() + (resolved ? 3600000 : 300000) });
         }
-        return value;
+        return resolved;
       }).finally(() => pending.delete(key));
       pending.set(key, work);
     }

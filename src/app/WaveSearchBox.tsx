@@ -11,6 +11,29 @@ import { detailPath, go } from "./navigation";
 import { albumKey, type Track } from "./types";
 
 type Suggestion = { key: string; kind: "track" | "album" | "artist"; title: string; subtitle: string; cover: string; score: number; select: () => void; track?: Track; isLocal?: boolean };
+const SEARCH_HISTORY_KEY = "wave_search_history";
+const MAX_SEARCH_HISTORY = 15;
+
+function readSearchHistory(): Track[] {
+  try {
+    const raw = localStorage.getItem(SEARCH_HISTORY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.slice(0, MAX_SEARCH_HISTORY) : [];
+  } catch { return []; }
+}
+
+function writeSearchHistory(list: Track[]) {
+  try {
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(list.slice(0, MAX_SEARCH_HISTORY)));
+  } catch { /* armazenamento indisponível */ }
+}
+
+function pushSearchHistory(track: Track): Track[] {
+  const next = [track, ...readSearchHistory().filter(t => t.id !== track.id)].slice(0, MAX_SEARCH_HISTORY);
+  writeSearchHistory(next);
+  return next;
+}
+
 let savedQuery = "";
 export function WaveSearchBox() {
   const { library } = useLibrary();
@@ -18,6 +41,7 @@ export function WaveSearchBox() {
   const [value, setValue] = useState(savedQuery);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [history, setHistory] = useState<Track[]>(readSearchHistory);
   const [ytItems, setYtItems] = useState<YouTubeCandidate[]>([]);
   const [ytState, setYtState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const id = useId();
@@ -106,7 +130,21 @@ export function WaveSearchBox() {
     }).slice(0, 9);
   }, [value, library.tracks, data, ytItems, player.play, player.playExternal]);
   function close() { setOpen(false); setActive(-1); }
-  function select(index: number) { items[index]?.select(); close(); }
+  function select(index: number) {
+    const item = items[index];
+    if (item?.track) setHistory(pushSearchHistory(item.track));
+    item?.select();
+    close();
+  }
+  function removeHistoryItem(trackId: string) {
+    const next = readSearchHistory().filter(t => t.id !== trackId);
+    writeSearchHistory(next);
+    setHistory(next);
+  }
+  function clearHistory() {
+    writeSearchHistory([]);
+    setHistory([]);
+  }
   function submit() { go(value.trim() ? "/search?q=" + encodeURIComponent(value.trim()) : "/search"); close(); }
   function keyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Escape") { e.preventDefault(); close(); e.currentTarget.blur(); }
@@ -116,15 +154,31 @@ export function WaveSearchBox() {
     }
     if (e.key === "Enter" && active >= 0 && open) { e.preventDefault(); select(active); }
   }
-  const visible = open && value.trim().length >= 2;
+  const showResults = open && value.trim().length >= 2;
+  const showHistory = open && value.trim().length < 2 && history.length > 0;
+  const visible = showResults || showHistory;
   const isSearching = state === "loading" || ytState === "loading";
   return <form className="catalog-search" role="search" onSubmit={e => { e.preventDefault(); submit(); }}
     onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) close(); }}>
     <Search size={17} aria-hidden="true" />
     <input role="combobox" aria-label="Pesquisar músicas" aria-autocomplete="list" aria-expanded={visible} aria-controls={visible ? id : undefined}
-      aria-activedescendant={visible && active >= 0 ? `${id}-${active}` : undefined} placeholder="Pesquisar" value={value}
-      onFocus={() => setOpen(true)} onKeyDown={keyDown} onChange={e => { savedQuery = e.target.value; setValue(e.target.value); setOpen(true); setActive(-1); }} />
-    {visible && <div className="search-suggestions" id={id} role="listbox" aria-label="Sugestões de pesquisa">
+      aria-activedescendant={showResults && active >= 0 ? `${id}-${active}` : undefined} placeholder="Pesquisar" value={value}
+      onFocus={() => { setHistory(readSearchHistory()); setOpen(true); }} onKeyDown={keyDown} onChange={e => { savedQuery = e.target.value; setValue(e.target.value); setOpen(true); setActive(-1); }} />
+    {showHistory && <div className="search-suggestions" id={id} role="listbox" aria-label="Histórico de pesquisa">
+      <div className="suggestion-heading" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <span>Pesquisadas recentemente</span>
+        <button type="button" onMouseDown={e => e.preventDefault()} onClick={clearHistory} style={{ fontSize: 11, color: "var(--muted)", textDecoration: "underline" }}>Limpar histórico</button>
+      </div>
+      {history.map(t => (
+        <div role="option" key={`hist-${t.id}`} className="suggestion-option" onMouseDown={e => e.preventDefault()}
+          onClick={() => { setHistory(pushSearchHistory(t)); player.playExternal(t); close(); }}>
+          {t.cover ? <img src={t.cover} alt="" /> : <span className="suggestion-cover"><Music2 /></span>}
+          <span><strong>{t.title}</strong><small>{t.artist}</small></span>
+          <TrackMenuButton track={t} className="suggestion-menu-btn" onRemoveHistory={() => removeHistoryItem(t.id)} />
+        </div>
+      ))}
+    </div>}
+    {showResults && <div className="search-suggestions" id={id} role="listbox" aria-label="Sugestões de pesquisa">
       {isSearching && <p role="status">Buscando…</p>}
       {state === "error" && !items.length && !isSearching && <p role="status">Catálogo indisponível. A biblioteca local continua disponível.</p>}
       {!items.length && !isSearching && state !== "idle" && <p role="status">Nenhum resultado encontrado.</p>}
