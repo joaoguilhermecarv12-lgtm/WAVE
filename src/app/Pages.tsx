@@ -2,7 +2,7 @@ import { GenreCard } from "./GenreCards";
 import { useEffect, useState } from "react";
 import { EditorialHome } from "./EditorialHome";
 import { CatalogShowcase } from "./CatalogUI";
-import { ArrowRight, ListMusic, Music2, Play, Radio, Search } from "lucide-react";
+import { ArrowRight, FolderPlus, ListMusic, Music2, Play, Plus, Radio, Search, Upload } from "lucide-react";
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
 import { useUI } from "./UIProvider";
@@ -57,6 +57,7 @@ export function LibraryPage({ initialTab = "Músicas" }: { initialTab?: string }
   const { albums, artists, recent } = useCollections();
   const ui = useUI();
   const [tab, setTab] = useState(initialTab);
+  const [createOpen, setCreateOpen] = useState(false);
   const [downloads, setDownloads] = useState(() => listDownloads(user?.id));
   useEffect(() => {
     const sync = () => setDownloads(listDownloads(user?.id));
@@ -71,7 +72,24 @@ export function LibraryPage({ initialTab = "Músicas" }: { initialTab?: string }
     : library.tracks;
   return <div className="page-content"><div className="page-intro"><span className="eyebrow">Coleção pessoal</span><h1>Biblioteca</h1><p>Suas músicas e suas seleções em um só lugar.</p></div>
     <div className="tabs">{tabs.map(t => <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{t}</button>)}</div>
-    <div className="section-title"><h2>{tab}</h2><button className="wave-secondary" onClick={tab === "Playlists" ? () => ui.playlist() : ui.importFiles}>{tab === "Playlists" ? "Nova playlist" : "Importar músicas"}</button></div>
+    <div className="section-title"><h2>{tab}</h2>
+      <div className="create-menu-wrap">
+        <button type="button" className="wave-secondary" aria-expanded={createOpen} onClick={() => setCreateOpen(v => !v)}><Plus size={15} /> Criar</button>
+        {createOpen && (
+          <div className="create-popover liquid-glass" role="menu">
+            <button type="button" className="track-menu-item" onClick={() => { setCreateOpen(false); ui.playlist(); }}>
+              <ListMusic size={16} /><span>Playlist</span>
+            </button>
+            <button type="button" className="track-menu-item" onClick={() => { setCreateOpen(false); ui.importFiles(); }}>
+              <Upload size={16} /><span>Importar arquivos locais</span>
+            </button>
+            <button type="button" className="track-menu-item is-disabled" disabled aria-disabled="true">
+              <FolderPlus size={16} /><span>Pasta</span><small className="track-menu-badge">Em breve</small>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
     {tab === "Álbuns" ? (albums.length ? <Albums tracks={[...albums.filter(t => library.savedAlbums.includes(albumKey(t))), ...albums.filter(t => !library.savedAlbums.includes(albumKey(t)))]} /> : <Empty title="Nenhum álbum" text="Ouça ou importe músicas para preencher seus álbuns." />) :
       tab === "Artistas" ? (artists.length ? <Artists tracks={[...artists.filter(t => library.followedArtists.includes(t.artist)), ...artists.filter(t => !library.followedArtists.includes(t.artist))]} /> : <Empty title="Nenhum artista" text="Ouça ou importe músicas para ver seus artistas aqui." />) :
       tab === "Playlists" ? (library.playlists.length ? <Playlists /> : <Empty title="Nenhuma playlist" text="Crie uma seleção com suas músicas." action="Criar playlist" onAction={() => ui.playlist()} />) :

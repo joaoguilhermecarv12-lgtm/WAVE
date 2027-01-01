@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ImagePlus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { useLibrary } from "./LibraryProvider";
 import { readImage } from "./storage";
+import { useCatalogSearch } from "../services/musicApi";
+import { toExternalTrack } from "../services/externalAudio";
 import { art, genres, uid, type Playlist, type Track } from "./types";
 
 export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
@@ -36,6 +38,17 @@ export function PlaylistEditor({ playlist, initialTrack, close }: { playlist?: P
   const [cover, setCover] = useState(playlist?.cover || art(6));
   const [ids, setIds] = useState(playlist?.trackIds || (initialTrack ? [initialTrack] : []));
   const [filter, setFilter] = useState("");
+  const [stagedTracks, setStagedTracks] = useState<Map<string, Track>>(() => new Map());
+  const catalog = useCatalogSearch(filter.trim().length >= 2 ? filter : "");
+  const findTrack = (id: string) => stagedTracks.get(id) || library.tracks.find(t => t.id === id);
+  function toggleCatalogTrack(track: Track) {
+    if (ids.includes(track.id)) {
+      setIds(ids.filter(x => x !== track.id));
+      return;
+    }
+    setStagedTracks(prev => new Map(prev).set(track.id, track));
+    setIds([...ids, track.id]);
+  }
   function move(index: number, direction: number) {
     const next = [...ids];
     [next[index], next[index + direction]] = [next[index + direction], next[index]];
@@ -44,12 +57,22 @@ export function PlaylistEditor({ playlist, initialTrack, close }: { playlist?: P
   function save() {
     if (!name.trim()) return;
     const next: Playlist = { id: playlist?.id || uid(), name: name.trim(), description: description.trim(), cover, trackIds: ids };
-    update(old => ({ ...old, playlists: playlist ? old.playlists.map(p => p.id === next.id ? next : p) : [...old.playlists, next] }));
+    const newTracks = [...stagedTracks.values()].filter(t => ids.includes(t.id));
+    update(old => {
+      const existingIds = new Set(old.tracks.map(t => t.id));
+      const mergedTracks = [...newTracks.filter(t => !existingIds.has(t.id)), ...old.tracks];
+      return {
+        ...old,
+        tracks: mergedTracks,
+        playlists: playlist ? old.playlists.map(p => p.id === next.id ? next : p) : [...old.playlists, next],
+      };
+    });
     notify("Playlist salva."); close();
   }
   const available = library.tracks.filter(t =>
     !ids.includes(t.id) && (!filter.trim() || `${t.title} ${t.artist}`.toLowerCase().includes(filter.trim().toLowerCase()))
   );
+  const catalogTracks = catalog.data.tracks.map(toExternalTrack).filter(ct => !available.some(a => a.id === ct.id));
   return <Dialog title={playlist ? "Editar playlist" : "Nova playlist"} wide onClose={close}>
     <form className="dialog-form playlist-editor-glass" onSubmit={e => { e.preventDefault(); save(); }}>
       <div className="playlist-editor-hero">
@@ -70,7 +93,7 @@ export function PlaylistEditor({ playlist, initialTrack, close }: { playlist?: P
       {ids.length > 0 && (
         <div className="playlist-chips">
           {ids.map(id => {
-            const t = library.tracks.find(x => x.id === id);
+            const t = findTrack(id);
             return (
               <span key={id} className="playlist-chip">
                 {t?.title || "Faixa"}
@@ -83,22 +106,36 @@ export function PlaylistEditor({ playlist, initialTrack, close }: { playlist?: P
         </div>
       )}
 
-      <label>Adicionar da sua biblioteca
-        <input type="search" value={filter} onChange={e => setFilter(e.target.value)} placeholder="Filtrar por música ou artista…" />
+      <label>Buscar na biblioteca ou no catálogo
+        <input type="search" value={filter} onChange={e => setFilter(e.target.value)} placeholder="Digite música ou artista…" />
       </label>
       <div className="edit-list playlist-picker-list">
-        {available.slice(0, 12).map(t => (
+        {available.slice(0, 8).map(t => (
           <div key={t.id}>
             <span><strong>{t.title}</strong><small className="muted"> · {t.artist}</small></span>
-            <button type="button" className="aura-pill" onClick={() => setIds([...ids, t.id])}>+ Adicionar</button>
+            <button type="button" className="aura-pill" onClick={() => setIds([...ids, t.id])}><Plus size={13} /> Adicionar</button>
           </div>
         ))}
-        {!available.length && <p className="muted">{library.tracks.length ? "Nenhuma outra faixa corresponde ao filtro." : "Ouça ou importe músicas para adicioná-las aqui."}</p>}
+        {catalog.state === "loading" && <p className="muted">Buscando no catálogo…</p>}
+        {catalogTracks.slice(0, 8).map(t => {
+          const added = ids.includes(t.id);
+          return (
+            <div key={t.id}>
+              <span><strong>{t.title}</strong><small className="muted"> · {t.artist}</small></span>
+              <button type="button" className={added ? "wave-primary" : "aura-pill"} onClick={() => toggleCatalogTrack(t)}>
+                {added ? <><Check size={13} /> Adicionada</> : <><Plus size={13} /> Adicionar</>}
+              </button>
+            </div>
+          );
+        })}
+        {!available.length && !catalogTracks.length && catalog.state !== "loading" && (
+          <p className="muted">{filter.trim() ? "Nenhuma música encontrada." : "Digite para buscar no catálogo ou escolha da sua biblioteca."}</p>
+        )}
       </div>
 
       {ids.length > 1 && (
         <div className="edit-list">
-          {ids.map((id, i) => <div key={id}><span>{library.tracks.find(t => t.id === id)?.title || "Faixa indisponível"}</span>
+          {ids.map((id, i) => <div key={id}><span>{findTrack(id)?.title || "Faixa indisponível"}</span>
             <button type="button" disabled={!i} aria-label="Mover para cima" onClick={() => move(i, -1)}><ArrowUp size={16} /></button>
             <button type="button" disabled={i === ids.length - 1} aria-label="Mover para baixo" onClick={() => move(i, 1)}><ArrowDown size={16} /></button>
             <button type="button" aria-label="Remover faixa" onClick={() => setIds(ids.filter(x => x !== id))}><Trash2 size={16} /></button></div>)}
