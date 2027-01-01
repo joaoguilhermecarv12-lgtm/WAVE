@@ -2,7 +2,7 @@ import { GenreCard } from "./GenreCards";
 import { useEffect, useState } from "react";
 import { EditorialHome } from "./EditorialHome";
 import { CatalogShowcase } from "./CatalogUI";
-import { ArrowRight, FolderPlus, ListMusic, Music2, Play, Plus, Radio, Search, Upload } from "lucide-react";
+import { ArrowRight, FolderPlus, ListMusic, Music2, Play, Plus, Search, Upload } from "lucide-react";
 import { useLibrary } from "./LibraryProvider";
 import { usePlayer } from "./PlayerProvider";
 import { useUI } from "./UIProvider";
@@ -100,18 +100,6 @@ export function RecentPage() {
   const { recent } = useCollections();
   return <div className="page-content"><div className="page-intro"><span className="eyebrow">Histórico</span><h1>Tocadas recentemente</h1></div>
     {recent.length ? <TrackList tracks={recent} /> : <Empty title="Nenhuma reprodução ainda" text="Suas músicas reproduzidas aparecerão aqui." />}</div>;
-}
-export function RadioPage() {
-  const { library } = useLibrary(); const player = usePlayer(); const ui = useUI();
-  function start() {
-    const ids = library.tracks.map(t => t.id);
-    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-    if (ids.length) player.play(ids[0], ids);
-  }
-  return <div className="page-content"><div className="detail-banner" style={{ backgroundImage: `linear-gradient(90deg,#101014 15%,#10101444),url(${art(2)})` }}>
-    <Radio size={30} /><span className="eyebrow">AURA Rádio</span><h1>Rádio da biblioteca</h1><p>Uma sequência aleatória das músicas que você importou.</p>
-    <button className="wave-primary" onClick={library.tracks.length ? start : ui.importFiles}><Play size={17} /> {library.tracks.length ? "Iniciar rádio" : "Importar músicas"}</button>
-  </div></div>;
 }
 export function PlaylistsPage() {
   const { library } = useLibrary(); const ui = useUI();

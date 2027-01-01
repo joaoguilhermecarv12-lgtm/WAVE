@@ -5,6 +5,7 @@ import { useLibrary } from "./LibraryProvider";
 import { supabase } from "@/lib/supabase";
 import { loadProfile, saveProfile } from "@/services/waveCloud";
 import { getTopTasteArtists } from "@/lib/tasteProfile";
+import { Dialog } from "./Dialogs";
 import { go } from "./navigation";
 
 export function ProfilePage() {
@@ -16,6 +17,8 @@ export function ProfilePage() {
   const [followersCount, setFollowersCount] = useState<number | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(Boolean(user && supabase));
   const [saving, setSaving] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const topArtists = getTopTasteArtists(user?.id, 6);
 
@@ -70,7 +73,16 @@ export function ProfilePage() {
     }
   }
 
-  const leave = () => void signOut().then(() => window.location.assign("/login"));
+  const leave = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+      window.location.assign("/login");
+    } finally {
+      setSigningOut(false);
+    }
+  };
   const initial = (displayName || user?.email || "W").trim().charAt(0).toUpperCase();
 
   return (
@@ -92,7 +104,7 @@ export function ProfilePage() {
           </div>
           <div className="profile-auth-action">
             {user ? (
-              <button className="wave-secondary" onClick={leave}><LogOut size={15} /> Sair</button>
+              <button className="wave-secondary" onClick={() => setConfirmLogout(true)}><LogOut size={15} /> Sair</button>
             ) : (
               <button className="wave-primary" onClick={() => window.location.assign("/login")}><LogIn size={15} /> Entrar</button>
             )}
@@ -151,6 +163,15 @@ export function ProfilePage() {
           </div>
         )}
       </section>
+      {confirmLogout && (
+        <Dialog title="Encerrar sessão" onClose={() => { if (!signingOut) setConfirmLogout(false); }}>
+          <p className="muted">Deseja mesmo sair da sua conta Wave. neste dispositivo?</p>
+          <div className="hero-buttons" style={{ justifyContent: "flex-end", marginTop: 18 }}>
+            <button type="button" className="wave-secondary" disabled={signingOut} onClick={() => setConfirmLogout(false)}>Cancelar</button>
+            <button type="button" className="wave-primary" disabled={signingOut} onClick={() => void leave()}>{signingOut ? "Saindo…" : "Sair da conta"}</button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

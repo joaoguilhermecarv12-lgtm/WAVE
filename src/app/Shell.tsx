@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   AudioLines, Clock3, Compass, Disc3, Expand, Heart, Home, LibraryBig, ListMusic,
-  ListVideo, LogOut, Mic2, Music2, Plus, Radio, Search, Settings, UserRound, Users,
+  ListVideo, Mic2, Music2, Plus, Search, Settings, UserRound, Users,
 } from "lucide-react";
-import { AlbumsPage, ArtistsPage, ExplorePage, HomePage, LibraryPage, PlaylistsPage, RadioPage, RecentPage, SearchPage, TracksPage } from "./Pages";
+import { AlbumsPage, ArtistsPage, ExplorePage, HomePage, LibraryPage, PlaylistsPage, RecentPage, SearchPage, TracksPage } from "./Pages";
 import { ProfilePage } from "./ProfilePage";
 import { SettingsPage } from "./SettingsPage";
 import { FriendsPage } from "./FriendsPage";
@@ -37,7 +37,7 @@ const collection = [
 ];
 function activeTab(path: string) {
   if (path === "/app") return 0;
-  if (path === "/explore" || path === "/radio" || path.startsWith("/genre/")) return 1;
+  if (path === "/explore" || path.startsWith("/genre/")) return 1;
   if (path === "/search") return 2;
   return 3;
 }
@@ -52,8 +52,7 @@ export function Shell() {
   const { library } = useLibrary();
   const player = usePlayer();
   const ui = useUI();
-  const { user, signOut } = useAuth();
-  const leave = () => void signOut().then(() => window.location.assign("/login"));
+  const { user } = useAuth();
   useEffect(() => window.waveDesktop?.onUpdateStatus?.(payload => {
     if (payload.status === "downloaded") setUpdateReady(payload.version || "nova");
   }), []);
@@ -88,7 +87,7 @@ export function Shell() {
     };
   }, []);
   const pages: Record<string, JSX.Element> = {
-    "/app": <HomePage />, "/explore": <ExplorePage />, "/radio": <RadioPage />,
+    "/app": <HomePage />, "/explore": <ExplorePage />,
     "/search": <SearchPage />, "/library": <LibraryPage />, "/favorites": <LibraryPage initialTab="Favoritas" />,
     "/saved-albums": <LibraryPage initialTab="Álbuns" />, "/recent": <RecentPage />,
     "/artists": <ArtistsPage />, "/albums": <AlbumsPage />, "/tracks": <TracksPage />, "/playlists": <PlaylistsPage />,
@@ -114,12 +113,10 @@ export function Shell() {
           <button className="nav-item" onClick={() => ui.playlist()}><Plus size={16} /><span>Nova playlist</span></button>
         </div>
         <div className="nav-divider" /><span className="side-caption">Mais</span>
-        <button className="nav-item" onClick={() => go("/radio")}><Radio size={16} />Rádio</button>
         <button className="nav-item" onClick={() => go("/tracks")}><Music2 size={16} />Músicas</button>
         <button className={`nav-item ${path === "/friends" ? "active" : ""}`} onClick={() => go("/friends")}><Users size={16} />Amigos</button>
         <button className={`nav-item ${path === "/profile" ? "active" : ""}`} onClick={() => go("/profile")}><UserRound size={16} />Perfil</button>
         <button className={`nav-item ${path === "/settings" ? "active" : ""}`} onClick={() => go("/settings")}><Settings size={16} />Configurações</button>
-        {user && <button className="nav-item" onClick={leave}><LogOut size={16} />Sair</button>}
       </nav>
       <button className="side-profile" onClick={() => go("/profile")}>
         <span className="aura-mark">{(user?.email?.[0] || "W").toUpperCase()}</span><span><strong>{user ? (user.user_metadata?.full_name || user.email?.split("@")[0] || "Conta Wave.") : "Modo visitante"}</strong><small>{user ? "Ver perfil" : "Biblioteca local"}</small></span>
@@ -134,7 +131,7 @@ export function Shell() {
         <button className="aura-pill" onClick={() => player.setExpanded(true)}><Expand size={15} /> <span>Player imersivo</span></button>
         <button className="aura-pill" onClick={() => setQueueOpen(true)}><ListVideo size={16} /> <span>Fila</span></button>
       </div>
-      <div className="mobile-brand"><button className="mobile-add-track" aria-label="Adicionar música" onClick={ui.community}><Plus size={16} /> Adicionar</button><button className="mobile-add-track" aria-label="Abrir perfil" onClick={() => go("/profile")}><UserRound size={14} /></button>{user && <button className="mobile-add-track" aria-label="Sair da conta" onClick={leave}><LogOut size={14} /></button>}<span className="aura-mark">W</span></div>
+      <div className="mobile-brand"><button className="mobile-add-track" aria-label="Adicionar música" onClick={ui.community}><Plus size={16} /> Adicionar</button><button className="mobile-add-track" aria-label="Abrir perfil" onClick={() => go("/profile")}><UserRound size={14} /></button><span className="aura-mark">W</span></div>
     </header>
     <main className={`wave-main ${path === "/app" ? "wave-main--home" : ""}`} ref={scroll}>
       <div className="page-enter" key={path}>{pages[path] || (path.startsWith("/catalog/") ? <CatalogDetailPage path={path} /> : <DetailPage path={path} />)}</div>

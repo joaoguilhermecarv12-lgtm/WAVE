@@ -6,6 +6,7 @@ import { loadSettings, saveSettings, syncableSettings, type WaveSettings } from 
 import { clearAllDownloads, estimateStorageUsage, listDownloads } from "@/lib/downloads";
 import { supabase } from "@/lib/supabase";
 import { saveProfile } from "@/services/waveCloud";
+import { Dialog } from "./Dialogs";
 import type { WaveUpdateStatus } from "@/auth/desktopOAuth";
 
 export function SettingsPage() {
@@ -17,6 +18,8 @@ export function SettingsPage() {
   const [updateStatus, setUpdateStatus] = useState<WaveUpdateStatus | null>(null);
   const [storageInfo, setStorageInfo] = useState<{ usedMB: number; quotaMB: number }>({ usedMB: 0, quotaMB: 0 });
   const [downloadCount, setDownloadCount] = useState(() => listDownloads(user?.id).length);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     setSettings(loadSettings(user?.id));
@@ -97,7 +100,7 @@ export function SettingsPage() {
             <small>{user ? `${user.email} · Login via ${provider}` : "Não conectado"}</small>
           </div>
           {user && (
-            <button type="button" className="wave-secondary" onClick={() => void signOut().then(() => window.location.assign("/login"))}>
+            <button type="button" className="wave-secondary" onClick={() => setConfirmLogout(true)}>
               <LogOut size={15} /> Sair
             </button>
           )}
@@ -250,6 +253,19 @@ export function SettingsPage() {
             </>
           )}
         </section>
+      )}
+      {confirmLogout && (
+        <Dialog title="Encerrar sessão" onClose={() => { if (!signingOut) setConfirmLogout(false); }}>
+          <p className="muted">Deseja mesmo sair da sua conta Wave. neste dispositivo?</p>
+          <div className="hero-buttons" style={{ justifyContent: "flex-end", marginTop: 18 }}>
+            <button type="button" className="wave-secondary" disabled={signingOut} onClick={() => setConfirmLogout(false)}>Cancelar</button>
+            <button type="button" className="wave-primary" disabled={signingOut} onClick={() => {
+              if (signingOut) return;
+              setSigningOut(true);
+              void signOut().then(() => window.location.assign("/login")).finally(() => setSigningOut(false));
+            }}>{signingOut ? "Saindo…" : "Sair da conta"}</button>
+          </div>
+        </Dialog>
       )}
     </div>
   );
